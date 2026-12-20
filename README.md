@@ -45,6 +45,7 @@ My contributions to the course: sample coverage and Hill numbers, and a gummy-ca
 Interactive browser simulations, each a single HTML file to open in a browser, with matching R code shown beside the visuals. See `simulators/README.md`.
 
 - `field-sampling/`: build a simulated population on a field and sample it, to learn sample size, sampling bias, distributions and confidence intervals
+- `cf-lung/`: sample a chronically infected cystic fibrosis lung by sputum, lavage or dissection, to learn sampling bias, size-biased sampling and why clustered observations carry less information than their number suggests
 
 ## How to use
 
