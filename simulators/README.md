@@ -15,7 +15,19 @@ A stand-in for large-scale fieldwork. Students build a population of meadow wild
 - Four built-in exercises: sample size, footpath bias, quadrats in a clumped population, and a rare disease
 - `field_sampling.R`: the R code for the default settings, in base R
 
+## CF lung · `cf-lung/`
+
+A chronically infected cystic fibrosis lung, sampled three ways. Students build the patient, then take a sample and compare their estimates with the true values. The biology is modelled rather than drawn on: bacteria grow as aggregates of tens to thousands of cells, mucus and neutrophils drive regions hypoxic, and each airway region carries its own mixture of subpopulations, so no one region speaks for the lung.
+
+- The patient: number and size of aggregates, number of subpopulations, how much the regions mix, mucus plugging, neutrophil density, antibiotic pressure
+- Sampling: sputum (conductive airways of the well-draining lobes only), bronchoalveolar lavage (one region), explant dissection (colonies from each of six regions), read by culture plate or by sequencing
+- Results: share resistant and mean aggregate size with 95% confidence intervals against the truth, subpopulations found, and where in the lung the sample actually came from
+- Repeated sampling of the same patient: interval coverage, bias and the sampling distribution over 20, 100 or 500 samples
+- Five built-in exercises: sputum bias, size-biased sampling, one region against six, the design effect from clustering, and what a culture plate misses
+- `cf_lung.R`: the R code for the default settings, in base R
+
+The page lists the papers each piece of the model comes from.
+
 ## Planned
 
 - Bacteria in a bottle
-- Lungs

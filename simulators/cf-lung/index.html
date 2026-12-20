@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CF lung sampling simulator</title>
+<meta name="claude:search" content="An interactive cystic fibrosis lung sampling simulator for a statistics or microbiology class. Students build a chronically infected CF lung with bacterial aggregates spread unevenly across six airway regions, then sample it by sputum, bronchoalveolar lavage or explant dissection and compare estimates, confidence intervals and repeated-sampling coverage with the true values. Matching R code updates beside the map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@600;700&family=Alegreya+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141017);--ink:light-dark(#1d1722,#efe9f0);--mute:light-dark(#6a5f72,#b0a3b4);
+--line:light-dark(#e6e0e8,#352b3a);--card:light-dark(#f8f4f8,#1d1722);
+--plum:#54265c;--teal:#1f8a8c;--acc:#e8452c;--codebg:#1b1020;--codeink:#efe4ee}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--plum);color:#f7eef6;padding:18px max(3vw,16px) 16px}
+header h1{font:700 clamp(30px,4vw,44px)/1.05 Alegreya,Georgia,serif;margin:0 0 4px}
+header p{margin:0;max-width:72ch;color:#dcc8da}
+.wrap{display:grid;grid-template-columns:290px minmax(0,1fr) minmax(0,430px);gap:20px;padding:20px max(2vw,16px);max-width:1600px;margin:0 auto;align-items:start}
+@media(max-width:1250px){.wrap{grid-template-columns:280px minmax(0,1fr)}.code{grid-column:1/-1}}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
+h2{font:700 22px/1.1 Alegreya,Georgia,serif;margin:0 0 10px}
+h3{font:700 18px/1.2 Alegreya,Georgia,serif;margin:0 0 8px}
+.ctl section{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+.f{display:block;margin:10px 0}
+.f>span{display:flex;justify-content:space-between;gap:8px;font-weight:500}
+output{font-variant-numeric:tabular-nums;color:var(--plum);font-weight:700}
+:root[data-theme=dark] output{color:#dba9db}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) output{color:#dba9db}}
+input[type=range]{width:100%;height:32px;accent-color:var(--teal)}
+select,input[type=number]{font:inherit;font-size:16px;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin-top:4px}
+fieldset{border:0;padding:0;margin:10px 0}
+legend{font-weight:500;padding:0;margin-bottom:4px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{flex:1 1 auto;position:relative}
+.seg input{position:absolute;opacity:0;inset:0}
+.seg span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;line-height:1.15;font-size:15px}
+.seg span span{display:inline;border:0;padding:0;min-height:0}
+.seg input:checked+span{background:var(--plum);border-color:var(--plum);color:#fff}
+.seg input:focus-visible+span,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:44px;padding:6px 14px;border-radius:8px;border:1px solid var(--plum);background:var(--plum);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:inherit;border-color:var(--line)}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.row>*{flex:1 1 120px}
+.note{font-size:14px;color:var(--mute);margin:6px 0 0}
+.mapbox{position:relative}
+.maphead{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:8px}
+.maphead .seg{flex:0 1 420px}
+canvas{display:block;width:100%;aspect-ratio:1/1;max-height:78vh;border-radius:10px;background:#efe6ee}
+:root[data-theme=dark] canvas{background:#201824}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) canvas{background:#201824}}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:8px;color:var(--mute)}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.35)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:18px}
+.card{background:var(--card);border-radius:10px;padding:14px 16px}
+.est{margin:0 0 14px}
+.est b{font-weight:700}
+.est .nums{font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+.iv{position:relative;height:22px;margin-top:4px;border-bottom:1px solid var(--line)}
+.iv .ci{position:absolute;top:10px;height:3px;background:var(--acc);border-radius:2px}
+.iv .pt{position:absolute;top:6px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--acc)}
+.iv .tr{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--ink)}
+.comp{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:2px 10px;align-items:center;font-size:15px}
+.comp .bars div{height:8px;border-radius:4px;margin:2px 0}
+.big{font:700 40px/1 Alegreya,Georgia,serif}
+.stats{display:flex;flex-wrap:wrap;gap:8px 26px;margin:6px 0 10px}
+.stats div{font-size:14px;color:var(--mute)}
+.stats div b{display:block;color:var(--ink);font-size:22px;font-family:Alegreya,Georgia,serif}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
+.code{background:var(--codebg);color:var(--codeink);border-radius:12px;padding:14px 16px;position:sticky;top:12px;max-height:calc(100vh - 24px);display:flex;flex-direction:column}
+@media(max-width:1250px){.code{position:static;max-height:none}}
+.code h2{color:#fff}
+.code .note{color:#c3aac1}
+.code pre{font-variant-ligatures:none;overflow:auto;margin:10px 0 0;font:13.5px/1.55 "JetBrains Mono",ui-monospace,monospace;white-space:pre;flex:1}
+.code pre b{color:#ffd23f;font-weight:600}
+.code pre i{color:#9fd0b4;font-style:normal}
+.code button{background:#ffd23f;color:#1d1722;border-color:#ffd23f}
+.try{padding:0 max(2vw,16px) 30px;max-width:1600px;margin:0 auto}
+.try .grid{margin-top:8px}
+.try .card p{margin:4px 0 10px}
+.src{padding:0 max(2vw,16px) 40px;max-width:1600px;margin:0 auto;font-size:14px;color:var(--mute)}
+.src li{margin:3px 0}
+.src a{color:inherit}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>CF lung sampling simulator</h1>
+<p>One chronically infected cystic fibrosis lung. The bacteria sit in aggregates spread unevenly across six airway regions, and you never get to see all of them. Sample the lung three ways and find out how close your estimates come to the truth. The R code panel does the same thing, step by step.</p>
+</header>
+
+<div class="wrap">
+<aside class="ctl">
+<section>
+<h2>The patient</h2>
+<div class="f"><span>Aggregates in the lung <output id="o_NA"></output></span><input type="range" id="NA_" data-k="NA" min="200" max="5000" step="100" aria-label="Number of aggregates"></div>
+<p class="note">Bacteria grow as micrometre-scale clumps, not as a lawn. Each dot on the map is one aggregate.</p>
+<div class="f"><span>Median aggregate size (cells) <output id="o_sz"></output></span><input type="range" id="sz" data-k="sz" min="10" max="300" step="5" aria-label="Median aggregate size"></div>
+<div class="f"><span>Spread of aggregate sizes <output id="o_ss"></output></span><input type="range" id="ss" data-k="ss" min="0.3" max="2" step="0.05" aria-label="Spread of aggregate sizes"></div>
+<div class="f"><span>Subpopulations in the lung, K <output id="o_K"></output></span><input type="range" id="K" data-k="K" min="4" max="40" step="1" aria-label="Number of subpopulations"></div>
+<p class="note">Clonally related variants that differ in resistance and virulence. Dissected CF lungs carry 12 to 40 of them.</p>
+<div class="f"><span>Mixing between regions <output id="o_mx"></output></span><input type="range" id="mx" data-k="mx" min="0" max="1" step="0.02" aria-label="Mixing between regions"></div>
+<p class="note">At 0 each region evolves on its own. At 1 the lung is one well-mixed population. Real lungs sit near the low end.</p>
+<div class="f"><span>Mucus plugging <output id="o_mu"></output></span><input type="range" id="mu" data-k="mu" min="0" max="1" step="0.02" aria-label="Mucus plugging"></div>
+<div class="f"><span>Neutrophil density <output id="o_pm"></output></span><input type="range" id="pm" data-k="pm" min="0" max="1" step="0.02" aria-label="Neutrophil density"></div>
+<p class="note">Thick mucus and oxygen-hungry neutrophils drive regions hypoxic. Hypoxic regions grow bigger aggregates, take up less drug, and give up fewer colonies on a routine plate.</p>
+<div class="f"><span>Antibiotic pressure <output id="o_ab"></output></span><input type="range" id="ab" data-k="ab" min="0" max="1" step="0.02" aria-label="Antibiotic pressure"></div>
+<p class="note">Where the drug reaches poorly, resistant subpopulations take over the region.</p>
+<div class="row"><label class="f">Seed<input type="number" id="ps" data-k="ps" data-num="1" min="1" max="99999"></label><button id="newPop" type="button">New patient</button></div>
+</section>
+
+<section>
+<h2>Sampling</h2>
+<fieldset class="seg"><legend>Method</legend>
+<label><input type="radio" name="m" value="sputum"><span>Sputum</span></label>
+<label><input type="radio" name="m" value="bal"><span>Lavage</span></label>
+<label><input type="radio" name="m" value="dissect"><span>Dissection</span></label>
+</fieldset>
+<p class="note" data-show="m=sputum">What the patient coughs up. It comes from the conductive airways only, and the lobes that drain well contribute most.</p>
+<p class="note" data-show="m=bal">Bronchoalveolar lavage: one region washed out properly, both zones, no regional bias within it.</p>
+<p class="note" data-show="m=dissect">What Jorth and colleagues did: six airway regions of an explanted lung, colonies picked from each. Only possible at transplant or autopsy.</p>
+<div class="f" data-show="m!=dissect"><span>Colonies picked, n <output id="o_n"></output></span><input type="range" id="n" data-k="n" min="5" max="500" step="5" aria-label="Colonies picked"></div>
+<label class="f" data-show="m=bal">Region washed<select id="bal" data-k="bal" data-num="1">
+<option value="0">Right upper</option><option value="1">Right middle</option><option value="2">Right lower</option>
+<option value="3">Left upper</option><option value="4">Lingula</option><option value="5">Left lower</option>
+</select></label>
+<div class="f" data-show="m=dissect"><span>Regions sampled <output id="o_nr"></output></span><input type="range" id="nr" data-k="nr" min="1" max="6" step="1" aria-label="Regions sampled"></div>
+<div class="f" data-show="m=dissect"><span>Colonies per region <output id="o_pr"></output></span><input type="range" id="pr" data-k="pr" min="10" max="300" step="10" aria-label="Colonies per region"></div>
+<fieldset class="seg"><legend>How you read the sample</legend>
+<label><input type="radio" name="rd" value="culture"><span>Culture plate</span></label>
+<label><input type="radio" name="rd" value="seq"><span>Sequencing</span></label>
+</fieldset>
+<p class="note" data-show="rd=culture">A routine aerobic plate recovers only a quarter of the hypoxia-adapted aggregates.</p>
+<p class="note" data-show="rd=seq">Sequencing sees everything that is there, viable or not.</p>
+<button id="newSamp" type="button">Take a new sample</button>
+</section>
+
+<section>
+<h2>Sample the same patient again</h2>
+<fieldset class="seg"><legend>What to estimate</legend>
+<label><input type="radio" name="tg" value="res"><span>Share resistant</span></label>
+<label><input type="radio" name="tg" value="size"><span>Mean aggregate size</span></label>
+</fieldset>
+<label class="f">Number of repeats<select id="reps" data-k="reps" data-num="1">
+<option value="20">20</option><option value="100">100</option><option value="500">500</option>
+</select></label>
+<button id="reRep" type="button" class="ghost">Run the repeats again</button>
+</section>
+</aside>
+
+<main>
+<div class="maphead">
+<h2 id="mapTitle">The lung</h2>
+<fieldset class="seg" style="margin:0"><legend style="position:absolute;left:-9999px">Colour by</legend>
+<label><input type="radio" name="col" value="sub"><span>Subpopulation</span></label>
+<label><input type="radio" name="col" value="res"><span>Resistance</span></label>
+<label><input type="radio" name="col" value="zone"><span>Airway zone</span></label>
+</fieldset>
+</div>
+<div class="mapbox"><canvas id="map" aria-label="Schematic map of a cystic fibrosis lung with every bacterial aggregate and the sample"></canvas></div>
+<div class="key" id="key"></div>
+
+<div class="grid">
+<div class="card"><h3>Your sample vs the truth</h3><div id="est"></div>
+<p class="note">Black line: the true value in the whole lung. Red dot and bar: your estimate and its 95% confidence interval.</p></div>
+<div class="card"><h3>Aggregate sizes</h3><svg id="hist" height="210"></svg>
+<p class="note">Pale bars: every aggregate in the lung. Red bars: the aggregates your colonies came from. A colony is more likely to come from a big aggregate, so the red bars sit to the right.</p></div>
+<div class="card"><h3>Where your sample came from</h3><div class="comp" id="comp"></div>
+<p class="note">Top bar: the region's true share of the lung's bacteria. Lower bar: its share of your sample. The percentage after each name is that region's true share of resistant bacteria.</p></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h3 id="repTitle">Sampling the same patient again</h3>
+<div class="stats" id="repStats"></div>
+<div class="grid" style="margin-top:0">
+<div><svg id="ciplot" height="300"></svg><p class="note">Each line is one 95% interval from a fresh sample of the same lung. Red ones missed the true value (black line). Up to 100 shown.</p></div>
+<div><svg id="sdist" height="210"></svg><p class="note">The sampling distribution: where the estimates from all repeats landed.</p></div>
+</div>
+</div>
+</main>
+
+<aside class="code">
+<div class="row" style="align-items:center"><h2 style="margin:0">R code</h2><button id="copy" type="button" style="flex:0 0 auto">Copy</button></div>
+<p class="note">Updates as you change settings, with your values in yellow. R's random numbers differ from the browser's, so results will be close but not identical.</p>
+<pre id="rcode"></pre>
+</aside>
+</div>
+
+<section class="try">
+<h2>Things to try</h2>
+<div class="grid" id="lessons"></div>
+</section>
+
+<section class="src">
+<h2 style="color:var(--ink)">Where the biology comes from</h2>
+<ul>
+<li>Regions of one CF lung hold their own mixtures of subpopulations, and the mixture in a region differs from the lung as a whole: Jorth et al. 2015, <a href="https://doi.org/10.1016/j.chom.2015.07.006">doi:10.1016/j.chom.2015.07.006</a></li>
+<li>Bacteria grow as aggregates of roughly 10 to 1,000 cells, the same sizes in CF lung tissue and in synthetic sputum: Darch et al. 2017, <a href="https://doi.org/10.1128/mBio.00240-17">doi:10.1128/mBio.00240-17</a></li>
+<li>Thick, stagnant mucus goes hypoxic and bacteria sit inside those hypoxic masses: Worlitzsch et al. 2002, <a href="https://doi.org/10.1172/JCI13870">doi:10.1172/JCI13870</a></li>
+<li>Neutrophils consume the oxygen and speed that up: Kolpen et al. 2010, <a href="https://doi.org/10.1136/thx.2009.114512">doi:10.1136/thx.2009.114512</a></li>
+<li>After intensive therapy the conductive airways are the reservoir, which is what sputum samples: Bjarnsholt et al. 2009, <a href="https://doi.org/10.1002/ppul.21011">doi:10.1002/ppul.21011</a></li>
+<li>Culture recovers less than sequencing does from the same airway sample: Lucas et al. 2021, <a href="https://doi.org/10.1016/j.jcf.2021.03.022">doi:10.1016/j.jcf.2021.03.022</a></li>
+</ul>
+<p>The numbers here are plausible rather than fitted: this is a teaching model, not a prediction of any patient.</p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const REG=['Right upper','Right middle','Right lower','Left upper','Lingula','Left lower'];
+const DRAIN=[1,.7,.45,1,.7,.45];
+/* lobe bands: [side (0 = right lung, drawn on the left), t from, t to] */
+const BAND=[[0,0,.33],[0,.33,.62],[0,.62,1],[1,0,.42],[1,.42,.60],[1,.60,1]];
+const COLS=['#ffd23f','#4ea8ff','#d6409f','#5bd6a4','#ff8c42','#7b3fe4','#f2f2ea','#2f7d3e',
+ '#e8452c','#9ad1ff','#c6a0ff','#ffe9a8','#1f8a8c','#b85c00','#ff9ec4','#8fbf3f',
+ '#6a5f72','#00b3b3','#ffbf00','#a3324a'];
+const RES='#e8452c',SUS='#1f8a8c',COND='#ffd23f',RESP='#7b3fe4';
+const DEF={NA:1200,sz:40,ss:1.1,K:20,mx:.1,mu:.6,pm:.6,ab:.5,ps:2026,
+ m:'sputum',n:50,bal:0,nr:6,pr:200,rd:'culture',ss_:1,col:'sub',tg:'res',reps:100,rs:1};
+let S={...DEF};
+let P=null,SM=null,REP=null;
+
+/* random numbers */
+const rng=seed=>{let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const rnorm=r=>{let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r())};
+/* Marsaglia-Tsang, with the Johnk boost for shape < 1 */
+function rgamma(r,k){
+ if(k<1){let u=0;while(!u)u=r();return rgamma(r,k+1)*Math.pow(u,1/k)}
+ const d=k-1/3,c=1/Math.sqrt(9*d);
+ for(;;){let x,v;do{x=rnorm(r);v=1+c*x}while(v<=0);v=v*v*v;let u=0;while(!u)u=r();
+  if(u<1-0.0331*x*x*x*x)return d*v;
+  if(Math.log(u)<0.5*x*x+d*(1-v+Math.log(v)))return d*v}
+}
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+/* alias-free weighted draw: cumulative sums plus a binary search */
+function cumsum(w){const c=new Float64Array(w.length);let s=0;for(let i=0;i<w.length;i++){s+=w[i];c[i]=s}return c}
+function pick(c,r){const u=r()*c[c.length-1];let lo=0,hi=c.length-1;while(lo<hi){const m=(lo+hi)>>1;if(c[m]<u)lo=m+1;else hi=m}return lo}
+
+/* lung outline, in a 0-100 square */
+const shape=t=>Math.pow(Math.max(0,1-(2*t-1)*(2*t-1)),.30)*(.72+.28*t);
+/* for the right lung (drawn on the left of the image) */
+const inner=t=>45.5-2.6*shape(t)-(t>.45&&t<.8?0:0);
+const outer=t=>45.5-(5+33*shape(t));
+const mir=(x,side)=>side?100-x:x;
+const yOf=t=>11+77*t;
+
+/* build the lung */
+function build(){
+ const r=rng(S.ps),N=S.NA,K=S.K;
+ const mucus=new Float64Array(6),ox=new Float64Array(6);
+ for(let i=0;i<6;i++){mucus[i]=clamp(S.mu+.18*rnorm(r),0,1);ox[i]=clamp((1-mucus[i])*(1-.6*S.pm),.02,1)}
+ const resK=new Uint8Array(K);for(let k=0;k<K;k++)resK[k]=r()<.35?1:0;
+ /* each region's mixture of subpopulations: a few dominate */
+ const W=[];
+ for(let i=0;i<6;i++){const w=new Float64Array(K);let s=0;
+  for(let k=0;k<K;k++){w[k]=rgamma(r,.30)*Math.exp(2*S.ab*resK[k]*(1-ox[i]));s+=w[k]}
+  for(let k=0;k<K;k++)w[k]/=s||1;W.push(w)}
+ const avg=new Float64Array(K);for(let k=0;k<K;k++){let s=0;for(let i=0;i<6;i++)s+=W[i][k];avg[k]=s/6}
+ for(let i=0;i<6;i++)for(let k=0;k<K;k++)W[i][k]=(1-S.mx)*W[i][k]+S.mx*avg[k];
+ const Wc=W.map(cumsum),Rc=cumsum(Array.from(mucus));
+ const Rg=new Uint8Array(N),Sp=new Int32Array(N),C=new Float64Array(N),
+  Rs=new Uint8Array(N),Cd=new Uint8Array(N),An=new Uint8Array(N),
+  X=new Float64Array(N),Y=new Float64Array(N);
+ for(let i=0;i<N;i++){
+  const g=pick(Rc,r);Rg[i]=g;
+  const k=pick(Wc[g],r);Sp[i]=k;
+  C[i]=Math.max(2,Math.round(Math.exp(Math.log(S.sz)+Math.log(1+mucus[g])+S.ss*rnorm(r))));
+  Rs[i]=resK[k];
+  Cd[i]=r()<.35+.5*mucus[g]?1:0;
+  An[i]=r()<.8*(1-ox[g])?1:0;
+  const [side,t0,t1]=BAND[g],t=t0+(t1-t0)*r();
+  const a=outer(t),b=inner(t),u=a+(b-a)*(.06+.88*r());
+  X[i]=mir(u,side);Y[i]=yOf(t)+(t1-t0)*77*0;
+ }
+ let res=0,sz=0;const seen=new Set(),cnt=new Array(6).fill(0),rr=new Array(6).fill(0);
+ for(let i=0;i<N;i++){res+=Rs[i];sz+=C[i];seen.add(Sp[i]);cnt[Rg[i]]++;rr[Rg[i]]+=Rs[i]}
+ P={N,K,Rg,Sp,C,Rs,Cd,An,X,Y,mucus,ox,resK,
+  res:res/N,size:sz/N,subs:seen.size,
+  share:cnt.map(c=>c/N),byReg:rr.map((v,i)=>cnt[i]?v/cnt[i]:NaN),cnt};
+}
+
+/* one sample */
+function recover(i){return P.An[i]&&S.rd==='culture'?.25:1}
+function weights(){
+ const w=new Float64Array(P.N);
+ if(S.m==='sputum')for(let i=0;i<P.N;i++)w[i]=P.C[i]*P.Cd[i]*DRAIN[P.Rg[i]]*recover(i);
+ else if(S.m==='bal')for(let i=0;i<P.N;i++)w[i]=P.Rg[i]===+S.bal?P.C[i]*recover(i):0;
+ return w;
+}
+function draw(r){
+ if(S.m==='dissect'){
+  const idx=[];
+  for(let g=0;g<S.nr;g++){
+   const w=new Float64Array(P.N);let any=0;
+   for(let i=0;i<P.N;i++)if(P.Rg[i]===g){w[i]=P.C[i]*recover(i);any+=w[i]}
+   if(!any)continue;const c=cumsum(w);
+   for(let j=0;j<S.pr;j++)idx.push(pick(c,r));
+  }
+  return idx;
+ }
+ const w=weights();let tot=0;for(let i=0;i<P.N;i++)tot+=w[i];
+ if(!tot)return [];
+ const c=cumsum(w),idx=[];for(let j=0;j<S.n;j++)idx.push(pick(c,r));
+ return idx;
+}
+function stats(idx){
+ const n=idx.length,o={n};if(!n)return o;
+ let d=0,s=0;const seen=new Set(),reg=new Array(6).fill(0);
+ for(const i of idx){d+=P.Rs[i];s+=P.C[i];seen.add(P.Sp[i]);reg[P.Rg[i]]++}
+ o.res=d/n;const h=1.96*Math.sqrt(o.res*(1-o.res)/n);o.rlo=o.res-h;o.rhi=o.res+h;
+ o.size=s/n;let v=0;for(const i of idx)v+=(P.C[i]-o.size)**2;
+ o.sd=n>1?Math.sqrt(v/(n-1)):NaN;
+ const g=n>1?1.959964*o.sd/Math.sqrt(n):NaN;o.slo=o.size-g;o.shi=o.size+g;
+ o.subs=seen.size;o.reg=reg.map(c=>c/n);
+ return o;
+}
+function sample(){const r=rng(S.ss_*104729+17);SM={idx:draw(r)};SM.st=stats(SM.idx)}
+function repeat(){
+ const r=rng(S.rs*7919+S.ss_*31+5),out=[];
+ for(let k=0;k<S.reps;k++){const st=stats(draw(r));if(!st.n){out.push(null);continue}
+  out.push(S.tg==='res'?{e:st.res,lo:st.rlo,hi:st.rhi}:{e:st.size,lo:st.slo,hi:st.shi})}
+ REP=out;
+}
+/* How much the clustering of colonies inside regions costs you.
+   The intraclass correlation comes from a one-way ANOVA over the regions,
+   so that the noise of finite regions is not mistaken for real structure:
+   with the regions well mixed it goes to zero and the design effect to 1. */
+function deff(){
+ if(S.m!=='dissect')return null;
+ const ng=[],pg=[];
+ for(let g=0;g<S.nr;g++){if(P.cnt[g]>0){ng.push(P.cnt[g]);pg.push(P.byReg[g])}}
+ const k=ng.length;if(k<2)return null;
+ const N=ng.reduce((a,b)=>a+b,0);if(N<=k)return null;
+ const pbar=ng.reduce((a,n,i)=>a+n*pg[i],0)/N;
+ const msb=ng.reduce((a,n,i)=>a+n*(pg[i]-pbar)**2,0)/(k-1);
+ const msw=ng.reduce((a,n,i)=>a+n*pg[i]*(1-pg[i]),0)/(N-k);
+ const n0=(N-ng.reduce((a,n)=>a+n*n,0)/N)/(k-1);
+ const den=msb+(n0-1)*msw;
+ const rho=den>0?clamp((msb-msw)/den,0,1):0;
+ const D=Math.max(1,1+(S.pr-1)*rho);
+ return {D,rho,nom:k*S.pr,eff:k*S.pr/D};
+}
+
+/* formatting */
+const f1=x=>Number.isFinite(x)?(Math.abs(x)>=100?x.toFixed(0):x.toFixed(1)):'n/a';
+const cells=x=>Number.isFinite(x)?Math.round(x).toLocaleString()+' cells':'n/a';
+const pc=x=>Number.isFinite(x)?(100*x).toFixed(1)+'%':'n/a';
+const FMT={NA:x=>x.toLocaleString(),sz:x=>x+' cells',ss:x=>x.toFixed(2),mx:x=>x.toFixed(2),
+ mu:x=>Math.round(x*100)+'%',pm:x=>Math.round(x*100)+'%',ab:x=>Math.round(x*100)+'%'};
+
+/* map */
+function lobePath(g,s){
+ const [side,t0,t1]=BAND[g],p=new Path2D();
+ const n=24;
+ for(let j=0;j<=n;j++){const t=t0+(t1-t0)*j/n,x=mir(outer(t),side);j?p.lineTo(x*s,yOf(t)*s):p.moveTo(x*s,yOf(t)*s)}
+ for(let j=n;j>=0;j--){const t=t0+(t1-t0)*j/n;p.lineTo(mir(inner(t),side)*s,yOf(t)*s)}
+ p.closePath();return p;
+}
+function oxCol(v){
+ /* deep red-purple where oxygen is gone, pale pink where it is fine.
+    The square root opens out the low end, where most lungs sit. */
+ const t=Math.sqrt(clamp(v,0,1)),A=[[78,22,52],[192,100,110],[248,228,230]];
+ const k=t<.5?0:1,u=t<.5?t*2:(t-.5)*2,a=A[k],b=A[k+1];
+ const l=(i)=>Math.round(a[i]+(b[i]-a[i])*u);
+ return `rgb(${l(0)},${l(1)},${l(2)})`;
+}
+function drawMap(){
+ const c=$('map'),W=Math.round(c.clientWidth*(devicePixelRatio||1));if(!W)return;
+ if(c.width!==W)c.width=c.height=W;
+ const g=c.getContext('2d'),s=W/100;
+ g.clearRect(0,0,W,W);
+ /* lobes, shaded by oxygen */
+ for(let i=0;i<6;i++){const p=lobePath(i,s);g.fillStyle=oxCol(P.ox[i]);g.fill(p);
+  g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=Math.max(1,.5*s);g.stroke(p)}
+ /* airways */
+ g.strokeStyle='#f3e6ef';g.lineCap='round';g.lineJoin='round';
+ g.lineWidth=2.4*s;g.beginPath();g.moveTo(50*s,2*s);g.lineTo(50*s,24*s);g.stroke();
+ g.lineWidth=1.7*s;
+ for(const side of [0,1]){g.beginPath();g.moveTo(50*s,24*s);g.lineTo(mir(42,side)*s,31*s);g.stroke();
+  for(const b of BAND.filter((b)=>b[0]===side)){const t=(b[1]+b[2])/2;
+   g.lineWidth=1.1*s;g.beginPath();g.moveTo(mir(42,side)*s,31*s);
+   g.lineTo(mir((inner(t)+outer(t))/2,side)*s,yOf(t)*s);g.stroke()}}
+ /* aggregates */
+ const inS=new Int32Array(P.N);for(const i of SM.idx)inS[i]++;
+ const col=i=>S.col==='sub'?COLS[P.Sp[i]%COLS.length]:S.col==='res'?(P.Rs[i]?RES:SUS):(P.Cd[i]?COND:RESP);
+ const rad=i=>clamp(Math.sqrt(P.C[i])/Math.sqrt(S.sz),.45,3.2)*clamp(2.6-P.N/2600,.9,2.2)*s/4;
+ g.globalAlpha=.8;
+ for(let i=0;i<P.N;i++){if(inS[i])continue;g.fillStyle=col(i);g.beginPath();g.arc(P.X[i]*s,P.Y[i]*s,rad(i),0,7);g.fill()}
+ g.globalAlpha=1;g.strokeStyle='#160d1a';
+ for(let i=0;i<P.N;i++){if(!inS[i])continue;
+  g.fillStyle=col(i);g.lineWidth=Math.max(1.4,rad(i)*.55);
+  g.beginPath();g.arc(P.X[i]*s,P.Y[i]*s,rad(i)*1.8,0,7);g.fill();g.stroke()}
+ /* region labels, against the lateral edge and away from the airways */
+ g.globalAlpha=1;
+ g.font=`600 ${Math.max(10,2.2*s)}px "Alegreya Sans",sans-serif`;
+ g.lineJoin='round';g.lineWidth=Math.max(2,.8*s);g.strokeStyle='rgba(255,255,255,.85)';
+ for(let i=0;i<6;i++){const [side,t0,t1]=BAND[i],t=(t0+t1)/2;
+  const x=mir(outer(t)+3.5,side),y=yOf(t)*s;
+  g.textAlign=side?'right':'left';
+  const tx=REG[i].replace('Right ','R ').replace('Left ','L ');
+  g.strokeText(tx,x*s,y);g.fillStyle='rgba(20,10,22,.8)';g.fillText(tx,x*s,y)}
+ g.textAlign='left';
+}
+function renderKey(){
+ let h='';
+ if(S.col==='sub'){
+  const n=new Map();for(let i=0;i<P.N;i++)n.set(P.Sp[i],(n.get(P.Sp[i])||0)+1);
+  const top=[...n.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
+  h=top.map(([k,c])=>`<span><i style="background:${COLS[k%COLS.length]}"></i>Subpop ${k+1} (${pc(c/P.N)})</span>`).join('')
+   +(P.subs>8?`<span>and ${P.subs-8} rarer ones</span>`:'')}
+ else if(S.col==='res')h=`<span><i style="background:${SUS}"></i>Susceptible</span><span><i style="background:${RES}"></i>Resistant</span>`;
+ else h=`<span><i style="background:${COND}"></i>Conductive airways</span><span><i style="background:${RESP}"></i>Respiratory zone</span>`;
+ h+=`<span>Dot area follows aggregate size. Sampled aggregates are outlined and larger.</span>`;
+ h+=`<span>Lobe shading: dark = hypoxic.</span>`;
+ $('key').innerHTML=h;
+}
+
+/* estimates */
+function ivRow(label,truth,est,lo,hi,a,b,fmt){
+ const Px=v=>clamp((v-a)/(b-a)*100,0,100),ok=Number.isFinite(est);
+ return `<div class="est"><b>${label}</b><div class="nums">True ${fmt(truth)} · sample ${ok?fmt(est):'n/a'}${ok&&Number.isFinite(lo)?` (95% CI ${fmt(lo)} to ${fmt(hi)})`:''}</div>
+ <div class="iv">${ok&&Number.isFinite(lo)?`<div class="ci" style="left:${Px(lo)}%;width:${Px(hi)-Px(lo)}%"></div>`:''}${ok?`<div class="pt" style="left:${Px(est)}%"></div>`:''}<div class="tr" style="left:${Px(truth)}%"></div></div></div>`;
+}
+function renderEst(){
+ const st=SM.st;
+ if(!st.n){$('est').innerHTML='<p>Your sample is empty. With a culture plate in a badly plugged lung that can happen: try sequencing, or a different method.</p>';return}
+ let h='';
+ const top=Math.min(1,Math.max(.3,P.res*2.5,Number.isFinite(st.rhi)?st.rhi+.05:0));
+ h+=ivRow('Share resistant',P.res,st.res,Math.max(0,st.rlo),Math.min(1,st.rhi),0,top,pc);
+ const sa=Math.min(P.size,st.slo||st.size)*.7,sb=Math.max(P.size,st.shi||st.size)*1.1;
+ h+=ivRow('Mean aggregate size',P.size,st.size,st.slo,st.shi,sa,sb,cells);
+ h+=`<div class="est"><b>Subpopulations found</b><div class="nums">${st.subs} of ${P.subs} present in the lung</div></div>`;
+ h+=`<div class="est"><b>Colonies picked</b><div class="nums">n = ${st.n.toLocaleString()}, from ${new Set(SM.idx).size.toLocaleString()} distinct aggregates of ${P.N.toLocaleString()} in the lung</div></div>`;
+ const d=deff();
+ if(d)h+=`<div class="est"><b>Independent information</b><div class="nums">${d.nom.toLocaleString()} colonies, but regions differ (intraclass correlation ${d.rho.toFixed(3)}), so the design effect is ${d.D.toFixed(1)} and they are worth about ${Math.round(d.eff).toLocaleString()} independent observations</div></div>`;
+ $('est').innerHTML=h;
+}
+function renderComp(){
+ let h='';
+ for(let g=0;g<6;g++){const a=P.share[g],b=SM.st.n?SM.st.reg[g]:0;
+  h+=`<div>${REG[g]}<div class="note" style="margin:0">${pc(a)} · ${SM.st.n?pc(b):'n/a'} · ${pc(P.byReg[g])} resistant</div></div>
+  <div class="bars"><div style="width:${a*100}%;background:var(--mute);opacity:.5"></div><div style="width:${b*100}%;background:var(--acc)"></div></div>`}
+ $('comp').innerHTML=h;
+}
+
+/* svg charts */
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e};
+function histo(svg,series,lines,fmt){
+ const W=svg.clientWidth,H=+svg.getAttribute('height');svg.replaceChildren();if(!W)return;
+ const all=series.flatMap(s=>s.v).filter(Number.isFinite);if(!all.length)return;
+ let a=Math.min(...all),b=Math.max(...all);for(const l of lines)if(Number.isFinite(l.x)){a=Math.min(a,l.x);b=Math.max(b,l.x)}
+ if(a===b){a-=1;b+=1}
+ const nb=24,bw=(b-a)/nb,pad={l:8,r:8,t:22,b:26},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b;
+ const X=v=>pad.l+(v-a)/(b-a)*iw;
+ const hs=series.map(s=>{const c=new Array(nb).fill(0);let n=0;
+  for(const v of s.v){if(!Number.isFinite(v))continue;c[Math.min(nb-1,Math.max(0,Math.floor((v-a)/bw)))]++;n++}
+  return c.map(x=>n?x/n:0)});
+ const mx=Math.max(...hs.flat(),.01);
+ series.forEach((s,j)=>{const off=series.length>1?(j?.3:0):0,wf=series.length>1?.7:.92;
+  hs[j].forEach((p,i)=>{const h=p/mx*ih;if(h>0)svg.append(el('rect',{x:X(a+i*bw)+off*iw/nb,y:pad.t+ih-h,width:Math.max(1,iw/nb*wf),height:h,fill:s.c,opacity:s.o??1,rx:1.5}))})});
+ svg.append(el('line',{x1:pad.l,x2:W-pad.r,y1:pad.t+ih,y2:pad.t+ih,stroke:'currentColor','stroke-opacity':.3}));
+ svg.append(el('text',{x:pad.l,y:H-6},fmt(a)));svg.append(el('text',{x:W-pad.r,y:H-6,'text-anchor':'end'},fmt(b)));
+ lines.forEach((l,j)=>{if(!Number.isFinite(l.x))return;const x=X(l.x);
+  svg.append(el('line',{x1:x,x2:x,y1:pad.t-4,y2:pad.t+ih,stroke:l.c,'stroke-width':2.5}));
+  const left=x>W*.6;svg.append(el('text',{x:x+(left?-5:5),y:j?pad.t+10:pad.t-8,'text-anchor':left?'end':'start',style:`fill:${l.c};font-weight:700`},l.t))});
+}
+function drawHist(){
+ const s=$('hist');s.style.color='var(--ink)';
+ const lg=x=>Math.log10(Math.max(1,x));
+ histo(s,[{v:Array.from(P.C,lg),c:'var(--mute)',o:.45},{v:SM.idx.map(i=>lg(P.C[i])),c:'var(--acc)'}],
+  [{x:lg(P.size),c:'var(--ink)',t:'true mean '+cells(P.size)},{x:lg(SM.st.size),c:'var(--acc)',t:'sample '+cells(SM.st.size)}],
+  x=>Math.round(Math.pow(10,x)).toLocaleString()+' cells');
+}
+function drawReps(){
+ const isR=S.tg==='res',truth=isR?P.res:P.size,fmt=isR?pc:cells;
+ $('repTitle').textContent=`Sampling the same patient again: ${S.reps} samples, estimating ${isR?'the share resistant':'mean aggregate size'}`;
+ const ok=REP.filter(Boolean);
+ const cov=ok.filter(r=>r.lo<=truth&&r.hi>=truth).length/(ok.length||1);
+ const me=ok.reduce((a,r)=>a+r.e,0)/(ok.length||1);
+ const wd=ok.reduce((a,r)=>a+(Number.isFinite(r.hi-r.lo)?r.hi-r.lo:0),0)/(ok.length||1);
+ $('repStats').innerHTML=`<div><b class="big" style="color:${cov<.9?'var(--acc)':'inherit'}">${(cov*100).toFixed(0)}%</b>of intervals caught the truth (aim: 95%)</div>
+ <div><b>${fmt(truth)}</b>true value</div><div><b>${fmt(me)}</b>average estimate</div>
+ <div><b>${isR?((me-truth>=0?'+':'')+(100*(me-truth)).toFixed(1)+' points'):((me-truth>=0?'+':'')+Math.round(me-truth).toLocaleString()+' cells')}</b>bias</div>
+ <div><b>${fmt(wd)}</b>average CI width</div>`+(REP.length>ok.length?`<div><b>${REP.length-ok.length}</b>empty samples skipped</div>`:'');
+ const svg=$('ciplot'),W=svg.clientWidth;svg.replaceChildren();if(!W)return;
+ const show=REP.slice(0,100),H=Math.max(160,show.length*3+40);svg.setAttribute('height',H);svg.style.color='var(--ink)';
+ const vals=show.filter(Boolean).flatMap(r=>[r.lo,r.hi]).filter(Number.isFinite);
+ let a=Math.min(truth,...vals),b=Math.max(truth,...vals);
+ if(isR){a=Math.max(a,-.05);b=Math.min(b,1.05)}
+ if(a===b){a-=1;b+=1}
+ const pad={l:8,r:8,t:24,b:24},iw=W-16,X=v=>pad.l+(clamp(v,a,b)-a)/(b-a)*iw,step=(H-pad.t-pad.b)/Math.max(1,show.length);
+ show.forEach((r,i)=>{if(!r)return;const y=pad.t+i*step+step/2,hit=r.lo<=truth&&r.hi>=truth;
+  if(Number.isFinite(r.lo))svg.append(el('line',{x1:X(r.lo),x2:X(r.hi),y1:y,y2:y,stroke:hit?'#2f7d3e':RES,'stroke-width':Math.max(1.2,Math.min(3,step*.7))}));
+  svg.append(el('circle',{cx:X(r.e),cy:y,r:Math.max(1,Math.min(2.5,step*.45)),fill:hit?'#2f7d3e':RES}))});
+ const xt=X(truth);svg.append(el('line',{x1:xt,x2:xt,y1:pad.t-6,y2:H-pad.b+4,stroke:'currentColor','stroke-width':2}));
+ svg.append(el('text',{x:xt,y:pad.t-10,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'},'true '+fmt(truth)));
+ svg.append(el('text',{x:pad.l,y:H-6},fmt(a)));svg.append(el('text',{x:W-pad.r,y:H-6,'text-anchor':'end'},fmt(b)));
+ histo($('sdist'),[{v:ok.map(r=>r.e),c:'var(--teal)'}],[{x:truth,c:'var(--ink)',t:'true '+fmt(truth)},{x:me,c:'var(--acc)',t:'average '+fmt(me)}],fmt);
+ $('sdist').style.color='var(--ink)';
+}
+
+/* R code */
+function rcode(){
+ const V=x=>'\u0001'+x+'\u0002',L=[],p=s=>L.push(s);
+ p(`# CF lung sampling simulator`);
+ p(`# One chronically infected cystic fibrosis lung, sampled three ways.`);
+ p(`#`);
+ p(`# Bacteria live as aggregates of roughly 10-1000 cells; mucus and`);
+ p(`# neutrophils drive regions hypoxic; and each region holds its own`);
+ p(`# mixture of subpopulations, so no one region speaks for the lung.`);
+ p(``);
+ p(`## 1. Build the lung ---------------------------------------`);
+ p(`set.seed(${V(S.ps)})`);
+ p(``);
+ p(`regions  <- c("Right upper", "Right middle", "Right lower",`);
+ p(`              "Left upper", "Lingula", "Left lower")`);
+ p(`n_agg    <- ${V(S.NA)}     # aggregates in the whole lung`);
+ p(`K        <- ${V(S.K)}       # subpopulations present in the lung`);
+ p(`mixing   <- ${V(S.mx.toFixed(2))}     # 0 = regions fully isolated, 1 = one well-mixed lung`);
+ p(`mucus    <- ${V(S.mu.toFixed(2))}     # mucus plugging, 0-1`);
+ p(`pmn      <- ${V(S.pm.toFixed(2))}     # neutrophil density, 0-1`);
+ p(`abx      <- ${V(S.ab.toFixed(2))}     # antibiotic pressure, 0-1`);
+ p(`size_med <- ${V(S.sz)}       # median aggregate size, cells`);
+ p(`size_sd  <- ${V(S.ss.toFixed(2))}     # spread of log aggregate size`);
+ p(``);
+ p(`# Oxygen falls as mucus and neutrophils rise. Drainage says how well`);
+ p(`# a region clears into sputum.`);
+ p(`mucus_r     <- pmin(1, pmax(0, mucus + rnorm(6, 0, 0.18)))`);
+ p(`oxygen      <- pmin(1, pmax(0.02, (1 - mucus_r) * (1 - 0.6 * pmn)))`);
+ p(`drainage    <- c(1, 0.7, 0.45, 1, 0.7, 0.45)   # upper lobes drain best`);
+ p(`penetration <- oxygen                           # drug reaches oxic tissue`);
+ p(``);
+ p(`# Resistance is a heritable property of a subpopulation`);
+ p(`res_k <- rbinom(K, 1, 0.35)`);
+ p(``);
+ p(`# Regional mixtures: a few subpopulations dominate each region, and`);
+ p(`# resistant ones win where the drug does not reach.`);
+ p(`w <- matrix(rgamma(6 * K, shape = 0.30), nrow = 6)`);
+ p(`w <- w * exp(matrix(rep(2 * abx * res_k, each = 6), nrow = 6) *`);
+ p(`             (1 - penetration))`);
+ p(`w <- w / rowSums(w)`);
+ p(`w <- (1 - mixing) * w + mixing * rep(colMeans(w), each = 6)`);
+ p(``);
+ p(`region    <- sample(6, n_agg, replace = TRUE, prob = mucus_r / sum(mucus_r))`);
+ p(`subpop    <- vapply(region, function(r) sample(K, 1, prob = w[r, ]), integer(1))`);
+ p(`cells     <- pmax(2, round(rlnorm(n_agg, log(size_med) + log(1 + mucus_r[region]),`);
+ p(`                                  size_sd)))`);
+ p(`resistant <- res_k[subpop] == 1`);
+ p(``);
+ p(`# The conductive airways hold the reservoir sputum comes from`);
+ p(`conductive <- runif(n_agg) < 0.35 + 0.5 * mucus_r[region]`);
+ p(`# Hypoxia-adapted aggregates grow poorly on a routine aerobic plate`);
+ p(`anaerobic  <- runif(n_agg) < 0.8 * (1 - oxygen[region])`);
+ p(``);
+ p(`lung <- data.frame(region = regions[region], subpop, cells,`);
+ p(`                   resistant, conductive, anaerobic)`);
+ p(``);
+ p(`truth <- c(resistance = mean(lung$resistant),`);
+ p(`           subpops    = length(unique(lung$subpop)),`);
+ p(`           mean_size  = mean(lung$cells))`);
+ p(`truth`);
+ p(`round(tapply(lung$resistant, lung$region, mean), 3)   # region by region`);
+ p(``);
+ p(`## 2. Go sampling ------------------------------------------`);
+ p(`# A colony comes from an aggregate, and big aggregates shed more cells,`);
+ p(`# so picks are weighted by aggregate size: size-biased sampling.`);
+ if(S.rd==='culture'){
+  p(`# A routine plate misses most hypoxia-adapted aggregates`);
+  p(`recover <- ifelse(lung$anaerobic, 0.25, 1)`);
+ }else{
+  p(`# Sequencing sees every aggregate`);
+  p(`recover <- rep(1, n_agg)`);
+ }
+ p(``);
+ if(S.m==='sputum'){
+  p(`# Sputum: conductive zone only, and well-draining lobes contribute most`);
+  p(`n <- ${V(S.n)}`);
+  p(`w_s <- with(lung, cells * conductive * drainage[match(region, regions)])`);
+  p(`draw_sample <- function()`);
+  p(`  sample(nrow(lung), n, replace = TRUE, prob = w_s * recover)`);
+ }else if(S.m==='bal'){
+  p(`# Lavage: one region washed out, both zones, unbiased within it`);
+  p(`n <- ${V(S.n)}`);
+  p(`bal_region <- ${V('"'+REG[+S.bal]+'"')}`);
+  p(`w_b <- with(lung, cells * (region == bal_region))`);
+  p(`draw_sample <- function()`);
+  p(`  sample(nrow(lung), n, replace = TRUE, prob = w_b * recover)`);
+ }else{
+  p(`# Dissection: colonies picked from each region separately`);
+  p(`per_region <- ${V(S.pr)}`);
+  p(`sampled    <- regions[1:${V(S.nr)}]`);
+  p(`draw_sample <- function() {`);
+  p(`  unlist(lapply(sampled, function(rg) {`);
+  p(`    i <- which(lung$region == rg)`);
+  p(`    sample(i, per_region, replace = TRUE, prob = lung$cells[i] * recover[i])`);
+  p(`  }))`);
+  p(`}`);
+ }
+ p(``);
+ p(`set.seed(${V(S.ss_)})`);
+ p(`samp <- lung[draw_sample(), ]`);
+ p(``);
+ p(`## 3. Estimate, and compare with the truth -----------------`);
+ p(`p_hat <- mean(samp$resistant)`);
+ p(`p_hat + c(-1, 1) * 1.96 * sqrt(p_hat * (1 - p_hat) / nrow(samp))`);
+ p(`truth["resistance"]                       # true share resistant`);
+ p(``);
+ p(`length(unique(samp$subpop))               # subpopulations found`);
+ p(`truth["subpops"]                          # subpopulations present`);
+ p(``);
+ p(`mean(samp$cells)                          # mean aggregate size in the sample`);
+ p(`truth["mean_size"]                        # true mean aggregate size`);
+ p(``);
+ p(`brks <- pretty(log10(lung$cells), 30)`);
+ p(`hist(log10(lung$cells), breaks = brks, freq = FALSE, col = "grey85",`);
+ p(`     border = "white", main = "", xlab = "log10 cells per aggregate")`);
+ p(`hist(log10(samp$cells), breaks = brks, freq = FALSE, add = TRUE,`);
+ p(`     col = adjustcolor("firebrick", 0.5), border = "white")`);
+ p(`abline(v = log10(mean(lung$cells)), lwd = 3)`);
+ p(`abline(v = log10(mean(samp$cells)), lwd = 3, col = "firebrick")`);
+ p(``);
+ p(`## 4. Sample the same patient ${S.reps} times --------------------`);
+ if(S.tg==='res'){
+  p(`target <- truth["resistance"]`);
+  p(`reps <- replicate(${V(S.reps)}, {`);
+  p(`  s <- lung[draw_sample(), ]`);
+  p(`  m <- mean(s$resistant)`);
+  p(`  h <- 1.96 * sqrt(m * (1 - m) / nrow(s))`);
+ }else{
+  p(`target <- truth["mean_size"]`);
+  p(`reps <- replicate(${V(S.reps)}, {`);
+  p(`  s <- lung[draw_sample(), ]`);
+  p(`  m <- mean(s$cells)`);
+  p(`  h <- 1.96 * sd(s$cells) / sqrt(nrow(s))`);
+ }
+ p(`  c(estimate = m, lower = m - h, upper = m + h)`);
+ p(`})`);
+ p(`covered <- reps["lower", ] <= target & reps["upper", ] >= target`);
+ p(`mean(covered, na.rm = TRUE)        # share of intervals that caught the truth`);
+ p(`mean(reps["estimate", ]) - target  # bias`);
+ p(``);
+ p(`k <- min(100, ncol(reps))`);
+ p(`plot(NA, xlim = range(reps[2:3, 1:k], na.rm = TRUE), ylim = c(1, k),`);
+ p(`     xlab = "95% confidence interval", ylab = "sample")`);
+ p(`segments(reps["lower", 1:k], 1:k, reps["upper", 1:k], 1:k,`);
+ p(`         col = ifelse(covered[1:k], "darkgreen", "red"))`);
+ p(`abline(v = target, lwd = 2)`);
+ p(`hist(reps["estimate", ], main = "Sampling distribution", xlab = "estimate")`);
+ if(S.m==='dissect'){
+  p(``);
+  p(`## 5. Why these intervals are too narrow -------------------`);
+  p(`# Colonies from one region are not independent observations of the lung.`);
+  p(`# A one-way ANOVA over the regions gives the intraclass correlation.`);
+  p(`keep <- lung$region %in% sampled`);
+  p(`n_g  <- table(droplevels(factor(lung$region[keep])))`);
+  p(`p_g  <- tapply(lung$resistant[keep], lung$region[keep], mean)`);
+  p(`k    <- length(n_g); Ntot <- sum(n_g)`);
+  p(`pbar <- sum(n_g * p_g) / Ntot`);
+  p(`msb  <- sum(n_g * (p_g - pbar)^2) / (k - 1)`);
+  p(`msw  <- sum(n_g * p_g * (1 - p_g)) / (Ntot - k)`);
+  p(`n0   <- (Ntot - sum(n_g^2) / Ntot) / (k - 1)`);
+  p(`rho  <- max(0, (msb - msw) / (msb + (n0 - 1) * msw))`);
+  p(`deff <- max(1, 1 + (per_region - 1) * rho)`);
+  p(`c(icc = rho, design_effect = deff,`);
+  p(`  nominal_n   = k * per_region,`);
+  p(`  effective_n = k * per_region / deff)`);
+ }
+ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ $('rcode').innerHTML=L.map(l=>{let h=esc(l);h=h.replace(/(^|\s)(#.*)$/,'$1<i>$2</i>');
+  return h.replace(/\u0001([^\u0002]*)\u0002/g,'<b>$1</b>')}).join('\n');
+}
+
+/* lessons */
+const LESSONS=[
+ {t:'Precise, and wrong',d:'Sputum only reaches the conductive airways of the lobes that drain well, so it never sees some of the lung. Check the bias and the coverage, then push n to 400. A bigger biased sample is just confidently wrong.',
+  s:{m:'sputum',n:50,mx:.05,tg:'res',col:'res'}},
+ {t:'Big aggregates shout loudest',d:'A colony is more likely to come from a big aggregate, so the sample over-represents them. Switch the estimate to mean aggregate size and watch every interval sit to the right of the truth. Raising n does not help.',
+  s:{m:'bal',n:100,ss:1.4,tg:'size',col:'sub'}},
+ {t:'One region or six',d:'Lavage washes out one region properly. Dissection takes six. Compare how many of the lung\u2019s subpopulations each one finds, at the same total number of colonies.',
+  s:{m:'bal',n:300,mx:.02,K:24,tg:'res',col:'sub'}},
+ {t:'Why 1,200 colonies are not 1,200 observations',d:'Dissection picks 200 colonies from each of six regions. Because regions differ in resistance, those colonies carry far less information than their number suggests. Read the design effect, then slide mixing up to 1 and watch it collapse to about 1.',
+  s:{m:'dissect',nr:6,pr:200,mx:.02,tg:'res',col:'res'}},
+ {t:'What the plate misses',d:'Turn the mucus and neutrophils up so most of the lung goes hypoxic, then switch between the culture plate and sequencing. The plate recovers a quarter of the hypoxia-adapted aggregates, which shifts where your sample comes from.',
+  s:{m:'sputum',n:100,mu:.85,pm:.85,rd:'culture',tg:'res',col:'zone'}}
+];
+$('lessons').innerHTML=LESSONS.map((l,i)=>`<div class="card"><h3>${l.t}</h3><p>${l.d}</p><button type="button" data-l="${i}">Set this up</button></div>`).join('');
+$('lessons').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ Object.assign(S,DEF,LESSONS[+b.dataset.l].s);sync();sched();
+ $('mapTitle').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})});
+
+/* controls */
+function sync(){
+ for(const e of document.querySelectorAll('[data-k]')){const k=e.dataset.k;
+  e.value=String(S[k]);const o=$('o_'+k);if(o)o.textContent=(FMT[k]||String)(S[k])}
+ for(const e of document.querySelectorAll('.seg input'))e.checked=String(S[e.name])===e.value;
+ for(const e of document.querySelectorAll('[data-show]')){const m=e.dataset.show.match(/^(\w+)(!=|=|>)(.+)$/),v=S[m[1]];
+  e.hidden=!(m[2]==='='?String(v)===m[3]:m[2]==='!='?String(v)!==m[3]:v>+m[3])}
+ $('mapTitle').textContent=`The lung: ${(P?P.N:S.NA).toLocaleString()} aggregates in six airway regions`;
+}
+let raf=0;
+function sched(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;run()})}
+function run(){build();sample();repeat();sync();drawMap();renderKey();renderEst();renderComp();drawHist();drawReps();rcode();
+ try{window.claude?.hot?.snapshot?.(()=>S)}catch(e){}}
+for(const e of document.querySelectorAll('[data-k]'))e.addEventListener('input',()=>{const k=e.dataset.k;
+ if(e.type==='range'||e.dataset.num){const v=+e.value;if(!Number.isFinite(v))return;
+  S[k]=k==='ps'?Math.max(1,Math.round(v)):v}else S[k]=e.value;
+ sched()});
+for(const e of document.querySelectorAll('.seg input'))e.addEventListener('change',()=>{S[e.name]=e.value;sched()});
+$('newPop').addEventListener('click',()=>{S.ps=1+Math.floor(Math.random()*99999);sched()});
+$('newSamp').addEventListener('click',()=>{S.ss_++;sched()});
+$('reRep').addEventListener('click',()=>{S.rs++;sched()});
+$('copy').addEventListener('click',async()=>{const b=$('copy');
+ try{await navigator.clipboard.writeText($('rcode').textContent);b.textContent='Copied'}
+ catch(e){const r=document.createRange();r.selectNodeContents($('rcode'));const s=getSelection();
+  s.removeAllRanges();s.addRange(r);b.textContent='Selected, press Ctrl+C'}
+ setTimeout(()=>b.textContent='Copy',1800)});
+const ro=new ResizeObserver(()=>{if(P){drawMap();drawHist();drawReps()}});
+ro.observe($('map'));ro.observe($('hist'));
+const start=d=>{if(d&&typeof d==='object'&&'NA' in d)S={...DEF,...d};run()};
+const h=window.claude?.hot;
+if(h&&h.ready)h.ready(start);else start(h?.data??{});
+}
+</script>
+</body>
+</html>
