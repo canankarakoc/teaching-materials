@@ -28,6 +28,12 @@ A chronically infected cystic fibrosis lung, sampled three ways. Students build 
 
 The page lists the papers each piece of the model comes from.
 
+## Exercises · `exercises/`
+
+- `student-exercises.md`: a worksheet for both simulators. Students sample, download the CSV and do the statistics in R: sample size and confidence intervals, distributions, coverage, footpath bias, clustered quadrats and a rare disease, then sputum bias, size-biased sampling, regional diversity, pseudoreplication and culture bias in the CF lung
+- `instructor-notes.md`: what each exercise should show, with worked numbers from example exports, and how to shorten it
+
 ## Planned
 
 - Bacteria in a bottle
+
