@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field sampling simulator</title>
+<meta name="claude:search" content="An interactive field sampling simulator for a statistics or ecology class. Students build a simulated population of plants, beetles or frogs on a meadow map with a footpath and a stream, then sample it at random, near the path or with quadrats, and compare estimates, confidence intervals and repeated-sampling coverage with the true values. Matching R code updates beside the map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@600;700&family=Alegreya+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1a12);--ink:light-dark(#14231a,#e8efe6);--mute:light-dark(#566b5c,#9fb3a4);
+--line:light-dark(#dfe7df,#24382b);--card:light-dark(#f4f8f2,#142319);
+--forest:#1d4a2c;--grass:#6ea544;--acc:#e8452c;--codebg:#0f2417;--codeink:#e3eee0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--forest);color:#f1f6ec;padding:18px max(3vw,16px) 16px}
+header h1{font:700 clamp(30px,4vw,44px)/1.05 Alegreya,Georgia,serif;margin:0 0 4px}
+header p{margin:0;max-width:72ch;color:#cfe0c8}
+.wrap{display:grid;grid-template-columns:290px minmax(0,1fr) minmax(0,430px);gap:20px;padding:20px max(2vw,16px);max-width:1600px;margin:0 auto;align-items:start}
+@media(max-width:1250px){.wrap{grid-template-columns:280px minmax(0,1fr)}.code{grid-column:1/-1}}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
+h2{font:700 22px/1.1 Alegreya,Georgia,serif;margin:0 0 10px}
+h3{font:700 18px/1.2 Alegreya,Georgia,serif;margin:0 0 8px}
+.ctl section{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+.f{display:block;margin:10px 0}
+.f>span{display:flex;justify-content:space-between;gap:8px;font-weight:500}
+output{font-variant-numeric:tabular-nums;color:var(--forest);font-weight:700}
+:root[data-theme=dark] output{color:#a8d88a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) output{color:#a8d88a}}
+input[type=range]{width:100%;height:32px;accent-color:var(--grass)}
+select,input[type=number]{font:inherit;font-size:16px;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin-top:4px}
+fieldset{border:0;padding:0;margin:10px 0}
+legend{font-weight:500;padding:0;margin-bottom:4px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{flex:1 1 auto;position:relative}
+.seg input{position:absolute;opacity:0;inset:0}
+.seg span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;line-height:1.15;font-size:15px}
+.seg span span{display:inline;border:0;padding:0;min-height:0}
+.seg input:checked+span{background:var(--forest);border-color:var(--forest);color:#fff}
+.seg input:focus-visible+span,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:44px;padding:6px 14px;border-radius:8px;border:1px solid var(--forest);background:var(--forest);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:inherit;border-color:var(--line)}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.row>*{flex:1 1 120px}
+.note{font-size:14px;color:var(--mute);margin:6px 0 0}
+.mapbox{position:relative}
+.maphead{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:8px}
+.maphead .seg{flex:0 1 380px}
+canvas{display:block;width:100%;aspect-ratio:1/1;max-height:78vh;border-radius:10px;background:#5d9440}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:8px;color:var(--mute)}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.35)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:18px}
+.card{background:var(--card);border-radius:10px;padding:14px 16px}
+.est{margin:0 0 14px}
+.est b{font-weight:700}
+.est .nums{font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+.iv{position:relative;height:22px;margin-top:4px;border-bottom:1px solid var(--line)}
+.iv .ci{position:absolute;top:10px;height:3px;background:var(--acc);border-radius:2px}
+.iv .pt{position:absolute;top:6px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--acc)}
+.iv .tr{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--ink)}
+.comp{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:2px 10px;align-items:center;font-size:15px}
+.comp .bars div{height:8px;border-radius:4px;margin:2px 0}
+.big{font:700 40px/1 Alegreya,Georgia,serif}
+.stats{display:flex;flex-wrap:wrap;gap:8px 26px;margin:6px 0 10px}
+.stats div{font-size:14px;color:var(--mute)}
+.stats div b{display:block;color:var(--ink);font-size:22px;font-family:Alegreya,Georgia,serif}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
+.code{background:var(--codebg);color:var(--codeink);border-radius:12px;padding:14px 16px;position:sticky;top:12px;max-height:calc(100vh - 24px);display:flex;flex-direction:column}
+@media(max-width:1250px){.code{position:static;max-height:none}}
+.code h2{color:#fff}
+.code .note{color:#a9c2a7}
+.code pre{font-variant-ligatures:none;overflow:auto;margin:10px 0 0;font:13.5px/1.55 "JetBrains Mono",ui-monospace,monospace;white-space:pre;flex:1}
+.code pre b{color:#ffd23f;font-weight:600}
+.code pre i{color:#86b07a;font-style:normal}
+.code pre b.flash{background:#ffd23f33;border-radius:3px}
+.code button{background:#ffd23f;color:#14231a;border-color:#ffd23f}
+.try{padding:0 max(2vw,16px) 30px;max-width:1600px;margin:0 auto}
+.try .grid{margin-top:8px}
+.try .card p{margin:4px 0 10px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>Field sampling simulator</h1>
+<p>Build a population on a 90 × 100 m field, go out and sample it, and see how close your estimates come to the truth. The R code panel does the same thing, step by step.</p>
+</header>
+
+<div class="wrap">
+<aside class="ctl">
+<section>
+<h2>Population</h2>
+<label class="f">Organisms<select id="th" data-k="th">
+<option value="meadow">Meadow wildflowers</option>
+<option value="beetles">Ground beetles</option>
+<option value="frogs">Frogs near a stream</option>
+</select></label>
+<div class="f"><span>Population size, N <output id="o_N"></output></span><input type="range" id="N" data-k="N" min="100" max="5000" step="100" aria-label="Population size"></div>
+<fieldset class="seg"><legend>Where they live</legend>
+<label><input type="radio" name="pat" value="random"><span>Scattered</span></label>
+<label><input type="radio" name="pat" value="clumped"><span>Clumped</span></label>
+<label><input type="radio" name="pat" value="gradient"><span>Denser near stream</span></label>
+</fieldset>
+<div class="f" data-show="pat=clumped"><span>Number of clumps <output id="o_nc"></output></span><input type="range" id="nc" data-k="nc" min="3" max="30" step="1" aria-label="Number of clumps"></div>
+<div class="f" data-show="pat=clumped"><span>Clump spread (m) <output id="o_sp"></output></span><input type="range" id="sp" data-k="sp" min="2" max="15" step="1" aria-label="Clump spread"></div>
+<div class="f"><span>Number of species <output id="o_S"></output></span><input type="range" id="S" data-k="S" min="1" max="6" step="1" aria-label="Number of species"></div>
+<div class="f" data-show="S>1"><span>Evenness <output id="o_ev"></output></span><input type="range" id="ev" data-k="ev" min="0.2" max="1" step="0.05" aria-label="Evenness"></div>
+<p class="note" data-show="S>1">At 1 all species are equally common. Lower values let one species dominate.</p>
+<div class="f"><span><span><span class="tl">Trait</span> mean</span> <output id="o_mu"></output></span><input type="range" id="mu" data-k="mu" min="1" max="100" step="0.5" aria-label="Trait mean"></div>
+<div class="f"><span><span><span class="tl">Trait</span> SD</span> <output id="o_sd"></output></span><input type="range" id="sd" data-k="sd" min="0.5" max="20" step="0.5" aria-label="Trait standard deviation"></div>
+<div class="f"><span>Change toward the stream <output id="o_gr"></output></span><input type="range" id="gr" data-k="gr" min="-20" max="20" step="1" aria-label="Trait change toward the stream"></div>
+<p class="note">Difference in average <span class="tl2">trait</span> between the dry west edge and the wet stream edge.</p>
+<div class="f"><span><span>Share infected with <span class="dl">disease</span></span> <output id="o_pv"></output></span><input type="range" id="pv" data-k="pv" min="0" max="0.6" step="0.01" aria-label="Disease prevalence"></div>
+<fieldset class="seg"><legend>Where infection happens</legend>
+<label><input type="radio" name="dz" value="all"><span>Anywhere</span></label>
+<label><input type="radio" name="dz" value="stream"><span>More near stream</span></label>
+</fieldset>
+<div class="row"><label class="f">Seed<input type="number" id="ps" data-k="ps" data-num="1" min="1" max="99999"></label><button id="newPop" type="button">New population</button></div>
+</section>
+
+<section>
+<h2>Sampling</h2>
+<fieldset class="seg"><legend>Method</legend>
+<label><input type="radio" name="m" value="random"><span>Simple random</span></label>
+<label><input type="radio" name="m" value="trail"><span>Near the footpath</span></label>
+<label><input type="radio" name="m" value="quad"><span>Quadrats</span></label>
+</fieldset>
+<p class="note" data-show="m=random">Every individual has the same chance of being picked.</p>
+<p class="note" data-show="m=trail">A convenience sample: the closer to the path, the more likely you record it.</p>
+<p class="note" data-show="m=quad">Square plots dropped at random. You record everything inside.</p>
+<div class="f" data-show="m!=quad"><span>Sample size, n <output id="o_n"></output></span><input type="range" id="n" data-k="n" min="2" max="500" step="1" aria-label="Sample size"></div>
+<div class="f" data-show="m=trail"><span>How far you wander (m) <output id="o_bias"></output></span><input type="range" id="bias" data-k="bias" min="1" max="40" step="1" aria-label="Wander distance"></div>
+<div class="f" data-show="m=quad"><span>Number of quadrats <output id="o_nq"></output></span><input type="range" id="nq" data-k="nq" min="1" max="40" step="1" aria-label="Number of quadrats"></div>
+<div class="f" data-show="m=quad"><span>Quadrat side (m) <output id="o_qs"></output></span><input type="range" id="qs" data-k="qs" min="2" max="20" step="1" aria-label="Quadrat side"></div>
+<button id="newSamp" type="button">Take a new sample</button>
+</section>
+
+<section>
+<h2>Repeat the fieldwork</h2>
+<fieldset class="seg"><legend>What to estimate</legend>
+<label><input type="radio" name="tg" value="trait"><span>Mean <span class="tl3">trait</span></span></label>
+<label><input type="radio" name="tg" value="prev"><span>Share infected</span></label>
+</fieldset>
+<label class="f">Number of repeats<select id="reps" data-k="reps" data-num="1">
+<option value="20">20</option><option value="100">100</option><option value="500">500</option>
+</select></label>
+<button id="reRep" type="button" class="ghost">Run the repeats again</button>
+</section>
+</aside>
+
+<main>
+<div class="maphead">
+<h2 id="mapTitle">The field</h2>
+<fieldset class="seg" style="margin:0"><legend class="sr" style="position:absolute;left:-9999px">Colour by</legend>
+<label><input type="radio" name="col" value="species"><span>Species</span></label>
+<label><input type="radio" name="col" value="trait"><span class="tl4">Trait</span></label>
+<label><input type="radio" name="col" value="disease"><span>Infection</span></label>
+</fieldset>
+</div>
+<div class="mapbox"><canvas id="map" aria-label="Map of the field with every individual and the sample"></canvas></div>
+<div class="key" id="key"></div>
+
+<div class="grid">
+<div class="card"><h3>Your sample vs the truth</h3><div id="est"></div>
+<p class="note">Black line: true population value. Red dot and bar: your estimate and its 95% confidence interval.</p></div>
+<div class="card"><h3 id="histTitle">Distribution</h3><svg id="hist" height="210"></svg>
+<p class="note">Pale bars: the whole population. Red bars: your sample. Both scaled to percentages.</p></div>
+<div class="card"><h3>Species composition</h3><div class="comp" id="comp"></div>
+<p class="note">Top bar: true share. Lower bar: share in your sample.</p></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h3 id="repTitle">Repeated sampling</h3>
+<div class="stats" id="repStats"></div>
+<div class="grid" style="margin-top:0">
+<div><svg id="ciplot" height="300"></svg><p class="note">Each line is one 95% interval from a fresh sample. Red ones missed the true value (black line). Up to 100 shown.</p></div>
+<div><svg id="sdist" height="210"></svg><p class="note">The sampling distribution: where the estimates from all repeats landed.</p></div>
+</div>
+</div>
+</main>
+
+<aside class="code">
+<div class="row" style="align-items:center"><h2 style="margin:0">R code</h2><button id="copy" type="button" style="flex:0 0 auto">Copy</button></div>
+<p class="note">Updates as you change settings, with your values in yellow. R's random numbers differ from the browser's, so results will be close but not identical.</p>
+<pre id="rcode"></pre>
+</aside>
+</div>
+
+<section class="try">
+<h2>Things to try</h2>
+<div class="grid" id="lessons"></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const TH={
+meadow:{label:'Meadow wildflowers',who:'plants',trait:'Plant height',tv:'height',unit:'cm',dis:'rust fungus',
+ names:['Yarrow','Red clover','Buttercup','Oxeye daisy','Ribwort plantain','Sorrel'],def:{mu:40,sd:8,gr:12}},
+beetles:{label:'Ground beetles',who:'beetles',trait:'Body length',tv:'length',unit:'mm',dis:'fungal infection',
+ names:['Carabus','Pterostichus','Harpalus','Amara','Nebria','Bembidion'],def:{mu:14,sd:2.5,gr:-3}},
+frogs:{label:'Frogs near a stream',who:'frogs',trait:'Snout-vent length',tv:'svl',unit:'mm',dis:'chytrid fungus',
+ names:['Wood frog','Spring peeper','Green frog','Leopard frog','Bullfrog','Pickerel frog'],def:{mu:55,sd:7,gr:10}}
+};
+const COLS=['#ffd23f','#f7f7f2','#d6409f','#4ea8ff','#ff8c42','#7b3fe4'];
+const HEALTHY='#f2f2ea',SICK='#e8452c';
+const DEF={th:'meadow',N:1500,pat:'random',nc:12,sp:5,S:4,ev:0.7,mu:40,sd:8,gr:12,pv:0.15,dz:'all',ps:2026,m:'random',n:50,bias:6,nq:8,qs:10,ss:1,col:'species',tg:'trait',reps:100,rs:1};
+let S={...DEF};
+let P=null,SM=null,REP=null;
+
+/* random numbers */
+const rng=seed=>{let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const rnorm=r=>{let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r())};
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const trailX=y=>18+4*Math.sin(y/12);
+const streamX=y=>93+1.8*Math.sin(y/9)+0.8*Math.sin(y/3.7);
+const tq=df=>{/* t quantile 0.975 */const z=1.959964;if(df<1)return NaN;const g1=(z**3+z)/4,g2=(5*z**5+16*z**3+3*z)/96,g3=(3*z**7+19*z**5+17*z**3-15*z)/384;return df===1?12.706:df===2?4.303:z+g1/df+g2/df**2+g3/df**3};
+
+/* build population */
+function build(){
+ const r=rng(S.ps),N=S.N,X=new Float64Array(N),Y=new Float64Array(N),T=new Float64Array(N),Sp=new Uint8Array(N),D=new Uint8Array(N);
+ if(S.pat==='random'){for(let i=0;i<N;i++){X[i]=90*r();Y[i]=100*r()}}
+ else if(S.pat==='clumped'){const cx=[],cy=[];for(let k=0;k<S.nc;k++){cx.push(90*r());cy.push(100*r())}
+  for(let i=0;i<N;i++){const k=Math.floor(r()*S.nc);X[i]=clamp(cx[k]+S.sp*rnorm(r),0,90);Y[i]=clamp(cy[k]+S.sp*rnorm(r),0,100)}}
+ else{for(let i=0;i<N;i++){X[i]=90*Math.sqrt(r());Y[i]=100*r()}}
+ const w=[];for(let k=0;k<S.S;k++)w.push(S.ev**k);const tot=w.reduce((a,b)=>a+b,0);
+ for(let i=0;i<N;i++){let u=r()*tot,k=0;while(k<S.S-1&&u>w[k]){u-=w[k];k++}Sp[i]=k}
+ for(let i=0;i<N;i++)T[i]=S.mu+S.gr*(X[i]/90-0.5)+S.sd*rnorm(r);
+ for(let i=0;i<N;i++){const p=S.dz==='all'?S.pv:Math.min(1,S.pv*2*X[i]/90);D[i]=r()<p?1:0}
+ let sm=0,sd=0;const cnt=new Array(S.S).fill(0);for(let i=0;i<N;i++){sm+=T[i];sd+=D[i];cnt[Sp[i]]++}
+ P={N,X,Y,T,Sp,D,mean:sm/N,prev:sd/N,comp:cnt.map(c=>c/N),rich:cnt.filter(c=>c>0).length};
+}
+
+/* draw one sample */
+function draw(r){
+ const N=P.N;
+ if(S.m==='random'){const n=Math.min(S.n,N),a=new Int32Array(N);for(let i=0;i<N;i++)a[i]=i;
+  for(let i=0;i<n;i++){const j=i+Math.floor(r()*(N-i));const t=a[i];a[i]=a[j];a[j]=t}return{idx:Array.from(a.subarray(0,n)),quads:[]}}
+ if(S.m==='trail'){const n=Math.min(S.n,N),key=new Float64Array(N),a=[];
+  for(let i=0;i<N;i++){const w=Math.exp(-Math.abs(P.X[i]-trailX(P.Y[i]))/S.bias);let u=0;while(!u)u=r();key[i]=Math.log(u)/Math.max(w,1e-300);a.push(i)}
+  a.sort((p,q)=>key[q]-key[p]);return{idx:a.slice(0,n),quads:[]}}
+ const q=S.qs,quads=[];for(let k=0;k<S.nq;k++)quads.push([r()*(90-q),r()*(100-q)]);
+ const idx=[];for(let i=0;i<N;i++){const x=P.X[i],y=P.Y[i];for(const [qx,qy] of quads){if(x>=qx&&x<qx+q&&y>=qy&&y<qy+q){idx.push(i);break}}}
+ return{idx,quads};
+}
+function stats(idx){
+ const n=idx.length,o={n};if(!n)return o;
+ let s=0,d=0;const cnt=new Array(S.S).fill(0);for(const i of idx){s+=P.T[i];d+=P.D[i];cnt[P.Sp[i]]++}
+ o.mean=s/n;let v=0;for(const i of idx)v+=(P.T[i]-o.mean)**2;o.sd=n>1?Math.sqrt(v/(n-1)):NaN;
+ const h=n>1?tq(n-1)*o.sd/Math.sqrt(n):NaN;o.lo=o.mean-h;o.hi=o.mean+h;
+ o.prev=d/n;const ph=1.96*Math.sqrt(o.prev*(1-o.prev)/n);o.plo=o.prev-ph;o.phi=o.prev+ph;
+ o.comp=cnt.map(c=>c/n);o.rich=cnt.filter(c=>c>0).length;return o;
+}
+function sample(){const r=rng(S.ss*104729+17);SM=draw(r);SM.st=stats(SM.idx)}
+function repeat(){
+ const r=rng(S.rs*7919+S.ss*31+5),out=[];
+ for(let k=0;k<S.reps;k++){const st=stats(draw(r).idx);if(!st.n){out.push(null);continue}
+  out.push(S.tg==='trait'?{e:st.mean,lo:st.lo,hi:st.hi}:{e:st.prev,lo:st.plo,hi:st.phi})}
+ REP=out;
+}
+
+/* formatting */
+const th=()=>TH[S.th];
+const f1=x=>Number.isFinite(x)?(Math.abs(x)>=100?x.toFixed(0):x.toFixed(1)):'n/a';
+const pc=x=>Number.isFinite(x)?(100*x).toFixed(1)+'%':'n/a';
+const FMT={N:x=>x.toLocaleString(),ev:x=>x.toFixed(2),pv:x=>Math.round(x*100)+'%',mu:x=>x+' '+th().unit,sd:x=>x+' '+th().unit,gr:x=>(x>0?'+':'')+x+' '+th().unit};
+
+/* map */
+let bg=null,bgW=0;
+function paintBg(W){
+ const c=document.createElement('canvas');c.width=c.height=W;const g=c.getContext('2d'),s=W/100;
+ const lg=g.createLinearGradient(0,0,W,0);lg.addColorStop(0,'#86b04f');lg.addColorStop(.9,'#4f8d3a');g.fillStyle=lg;g.fillRect(0,0,W,W);
+ const r=rng(99);for(let i=0;i<1400;i++){const x=r()*W,y=r()*W,l=(2+r()*4)*s/3;g.strokeStyle=r()<.5?'rgba(30,70,25,.28)':'rgba(220,240,160,.22)';g.lineWidth=Math.max(1,s*.25);g.beginPath();g.moveTo(x,y);g.lineTo(x+(r()-.5)*l,y-l);g.stroke()}
+ // footpath
+ g.lineCap='round';g.beginPath();for(let y=-2;y<=102;y+=1){const x=trailX(y)*s;y<-1?g.moveTo(x,y*s):g.lineTo(x,y*s)}
+ g.strokeStyle='#b89e63';g.lineWidth=3.4*s;g.stroke();g.strokeStyle='#dcc78f';g.lineWidth=2.2*s;g.stroke();
+ // stream bank and water
+ const edge=off=>{g.beginPath();g.moveTo(W,0);for(let y=0;y<=100;y+=1)g.lineTo((streamX(y)+off)*s,y*s);g.lineTo(W,W);g.closePath()};
+ edge(-1.2);g.fillStyle='#3e6b2c';g.fill();
+ edge(0);const wg=g.createLinearGradient(90*s,0,W,0);wg.addColorStop(0,'#2f6f96');wg.addColorStop(1,'#7cc0dc');g.fillStyle=wg;g.fill();
+ g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=Math.max(1,.35*s);for(let k=0;k<3;k++){g.beginPath();for(let y=0;y<=100;y+=2){const x=(streamX(y)+1.8+k*1.6)*s;y?g.lineTo(x,y*s):g.moveTo(x,y*s)}g.stroke()}
+ // labels
+ g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=3;g.font=`600 ${Math.max(12,3*s)}px "Alegreya Sans",sans-serif`;
+ g.save();g.translate(97*s,50*s);g.rotate(Math.PI/2);g.textAlign='center';g.fillText('Stream',0,0);g.restore();
+ g.save();g.translate((trailX(8)+3.4)*s,8*s);g.fillText('Footpath',0,0);g.restore();
+ // scale bar
+ g.shadowBlur=0;g.fillStyle='rgba(0,0,0,.45)';g.fillRect(3*s,91.2*s,14*s,7*s);g.fillStyle='#fff';g.fillRect(4*s,96.6*s,10*s,.8*s);g.font=`${Math.max(11,2.4*s)}px "Alegreya Sans",sans-serif`;g.fillText('10 m',4*s,95*s);
+ bg=c;bgW=W;
+}
+const lerp=(a,b,t)=>a+(b-a)*t;
+function traitCol(v,lo,hi){const t=clamp((v-lo)/(hi-lo||1),0,1),A=[[255,247,188],[254,153,41],[102,37,6]];const k=t<.5?0:1,u=t<.5?t*2:(t-.5)*2,a=A[k],b=A[k+1];return`rgb(${lerp(a[0],b[0],u)|0},${lerp(a[1],b[1],u)|0},${lerp(a[2],b[2],u)|0})`}
+function drawMap(){
+ const c=$('map'),W=Math.round(c.clientWidth*(devicePixelRatio||1));if(!W)return;
+ if(c.width!==W){c.width=c.height=W}
+ if(bgW!==W)paintBg(W);
+ const g=c.getContext('2d'),s=W/100;g.drawImage(bg,0,0);
+ const lo=S.mu-2.5*S.sd-Math.abs(S.gr)/2,hi=S.mu+2.5*S.sd+Math.abs(S.gr)/2;
+ const col=i=>S.col==='species'?COLS[P.Sp[i]]:S.col==='trait'?traitCol(P.T[i],lo,hi):(P.D[i]?SICK:HEALTHY);
+ const rad=clamp(3.4-P.N/1700,1.1,3)*s/4.2;
+ const inS=new Uint8Array(P.N);for(const i of SM.idx)inS[i]=1;
+ for(const [qx,qy] of SM.quads){g.fillStyle='rgba(255,255,255,.18)';g.fillRect(qx*s,qy*s,S.qs*s,S.qs*s);g.strokeStyle='#fff';g.lineWidth=Math.max(1.5,.4*s);g.strokeRect(qx*s,qy*s,S.qs*s,S.qs*s)}
+ g.globalAlpha=.85;for(let i=0;i<P.N;i++){if(inS[i])continue;g.fillStyle=col(i);g.beginPath();g.arc(P.X[i]*s,P.Y[i]*s,rad,0,7);g.fill()}
+ g.globalAlpha=1;g.lineWidth=Math.max(1.5,rad*.6);g.strokeStyle='#0b1f12';
+ for(const i of SM.idx){g.fillStyle=col(i);g.beginPath();g.arc(P.X[i]*s,P.Y[i]*s,rad*1.9,0,7);g.fill();g.stroke()}
+}
+function renderKey(){
+ let h='';
+ if(S.col==='species')h=th().names.slice(0,S.S).map((n,k)=>`<span><i style="background:${COLS[k]}"></i>${n}</span>`).join('');
+ else if(S.col==='trait')h=`<span><i style="background:${traitCol(0,0,1)}"></i>Small</span><span><i style="background:${traitCol(.5,0,1)}"></i>Medium</span><span><i style="background:${traitCol(1,0,1)}"></i>Large ${th().trait.toLowerCase()}</span>`;
+ else h=`<span><i style="background:${HEALTHY}"></i>Healthy</span><span><i style="background:${SICK}"></i>Infected with ${th().dis}</span>`;
+ h+=`<span>Sampled individuals are outlined and larger. n = ${SM.st.n}</span>`;
+ $('key').innerHTML=h;
+}
+
+/* estimates */
+function ivRow(label,truth,est,lo,hi,a,b,fmt){
+ const P_=v=>clamp((v-a)/(b-a)*100,0,100);
+ const ok=Number.isFinite(est);
+ return `<div class="est"><b>${label}</b><div class="nums">True ${fmt(truth)} · sample ${ok?fmt(est):'n/a'}${ok&&Number.isFinite(lo)?` (95% CI ${fmt(lo)} to ${fmt(hi)})`:''}</div>
+ <div class="iv">${ok&&Number.isFinite(lo)?`<div class="ci" style="left:${P_(lo)}%;width:${P_(hi)-P_(lo)}%"></div>`:''}${ok?`<div class="pt" style="left:${P_(est)}%"></div>`:''}<div class="tr" style="left:${P_(truth)}%"></div></div></div>`;
+}
+function renderEst(){
+ const st=SM.st,t=th(),u=' '+t.unit;let h='';
+ if(!st.n){$('est').innerHTML='<p>No individuals landed in your quadrats. Try more or bigger quadrats.</p>';return}
+ const span=Math.max(S.sd*1.3,Math.abs(S.gr)*.6);
+ h+=ivRow(`Mean ${t.trait.toLowerCase()}`,P.mean,st.mean,st.lo,st.hi,P.mean-span,P.mean+span,x=>f1(x)+u);
+ const top=Math.min(1,Math.max(.3,P.prev*2.5,Number.isFinite(st.phi)?st.phi+.05:0));
+ h+=ivRow(`Share infected with ${t.dis}`,P.prev,st.prev,Math.max(0,st.plo),Math.min(1,st.phi),0,top,pc);
+ h+=`<div class="est"><b>Species found</b><div class="nums">${st.rich} of ${P.rich} species present in the field</div></div>`;
+ if(S.m==='quad'){const area=S.nq*S.qs*S.qs,dens=st.n/area*100,td=P.N/9000*100;
+  h+=`<div class="est"><b>Density</b><div class="nums">True ${f1(td)} per 100 m² · sample ${f1(dens)} per 100 m² (${st.n} counted in ${area.toLocaleString()} m²)</div></div>`}
+ h+=`<div class="est"><b>Sample size</b><div class="nums">n = ${st.n} of N = ${P.N.toLocaleString()}</div></div>`;
+ $('est').innerHTML=h;
+}
+function renderComp(){
+ const n=th().names;let h='';
+ for(let k=0;k<S.S;k++){const a=P.comp[k],b=SM.st.n?SM.st.comp[k]:0;
+  h+=`<div><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${COLS[k]};border:1px solid rgba(0,0,0,.35);margin-right:6px"></i>${n[k]}<div class="note" style="margin:0">${pc(a)} · ${SM.st.n?pc(b):'n/a'}</div></div>
+  <div class="bars"><div style="width:${a*100}%;background:var(--mute);opacity:.5"></div><div style="width:${b*100}%;background:var(--acc)"></div></div>`}
+ $('comp').innerHTML=h;
+}
+
+/* svg charts */
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e};
+function histo(svg,series,lines,fmt){
+ const W=svg.clientWidth,H=+svg.getAttribute('height');svg.replaceChildren();if(!W)return;
+ const all=series.flatMap(s=>s.v).filter(Number.isFinite);if(!all.length)return;
+ let a=Math.min(...all),b=Math.max(...all);for(const l of lines)if(Number.isFinite(l.x)){a=Math.min(a,l.x);b=Math.max(b,l.x)}
+ if(a===b){a-=1;b+=1}const nb=24,bw=(b-a)/nb,pad={l:8,r:8,t:22,b:26},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b;
+ const X=v=>pad.l+(v-a)/(b-a)*iw;
+ const hs=series.map(s=>{const c=new Array(nb).fill(0);let n=0;for(const v of s.v){if(!Number.isFinite(v))continue;c[Math.min(nb-1,Math.floor((v-a)/bw))]++;n++}return c.map(x=>n?x/n:0)});
+ const mx=Math.max(...hs.flat(),.01);
+ series.forEach((s,j)=>{const off=series.length>1?(j?.3:0):0,wf=series.length>1?.7:.92;
+  hs[j].forEach((p,i)=>{const h=p/mx*ih;if(h>0)svg.append(el('rect',{x:X(a+i*bw)+off*iw/nb,y:pad.t+ih-h,width:Math.max(1,iw/nb*wf),height:h,fill:s.c,opacity:s.o??1,rx:1.5}))})});
+ svg.append(el('line',{x1:pad.l,x2:W-pad.r,y1:pad.t+ih,y2:pad.t+ih,stroke:'currentColor','stroke-opacity':.3}));
+ svg.append(el('text',{x:pad.l,y:H-6},fmt(a)));svg.append(el('text',{x:W-pad.r,y:H-6,'text-anchor':'end'},fmt(b)));
+ lines.forEach((l,j)=>{if(!Number.isFinite(l.x))return;const x=X(l.x);svg.append(el('line',{x1:x,x2:x,y1:pad.t-4,y2:pad.t+ih,stroke:l.c,'stroke-width':2.5}));
+  const left=x>W*.6;svg.append(el('text',{x:x+(left?-5:5),y:j?pad.t+10:pad.t-8,'text-anchor':left?'end':'start',style:`fill:${l.c};font-weight:700`},l.t))});
+}
+function drawHist(){
+ const t=th(),u=' '+t.unit;$('histTitle').textContent=`${t.trait} (${t.unit})`;
+ const s=$('hist');s.style.color='var(--ink)';
+ histo(s,[{v:Array.from(P.T),c:'var(--mute)',o:.45},{v:SM.idx.map(i=>P.T[i]),c:'var(--acc)'}],[{x:P.mean,c:'var(--ink)',t:'true mean '+f1(P.mean)},{x:SM.st.mean,c:'var(--acc)',t:'sample '+f1(SM.st.mean)}],x=>f1(x)+u);
+}
+function drawReps(){
+ const t=th(),isT=S.tg==='trait',truth=isT?P.mean:P.prev,fmt=isT?(x=>f1(x)+' '+t.unit):pc;
+ $('repTitle').textContent=`Repeated sampling: ${S.reps} trips to the field, estimating ${isT?'mean '+t.trait.toLowerCase():'share infected'}`;
+ const ok=REP.filter(Boolean),cov=ok.filter(r=>r.lo<=truth&&r.hi>=truth).length/(ok.length||1);
+ const me=ok.reduce((a,r)=>a+r.e,0)/(ok.length||1),wd=ok.reduce((a,r)=>a+(Number.isFinite(r.hi-r.lo)?r.hi-r.lo:0),0)/(ok.length||1);
+ $('repStats').innerHTML=`<div><b class="big" style="color:${cov<.9?'var(--acc)':'inherit'}">${(cov*100).toFixed(0)}%</b>of intervals caught the truth (aim: 95%)</div>
+ <div><b>${fmt(truth)}</b>true value</div><div><b>${fmt(me)}</b>average estimate</div><div><b>${isT?(me-truth>=0?'+':'')+f1(me-truth)+' '+t.unit:((me-truth>=0?'+':'')+(100*(me-truth)).toFixed(1)+' points')}</b>bias</div><div><b>${fmt(wd)}</b>average CI width</div>`+(REP.length>ok.length?`<div><b>${REP.length-ok.length}</b>empty samples skipped</div>`:'');
+ const svg=$('ciplot'),W=svg.clientWidth;svg.replaceChildren();if(!W)return;
+ const show=REP.slice(0,100),H=Math.max(160,show.length*3+40);svg.setAttribute('height',H);svg.style.color='var(--ink)';
+ const vals=show.filter(Boolean).flatMap(r=>[r.lo,r.hi]).filter(Number.isFinite);
+ let a=Math.min(truth,...vals),b=Math.max(truth,...vals);if(!isT){a=Math.max(a,-.05);b=Math.min(b,1.05)}if(a===b){a-=1;b+=1}
+ const pad={l:8,r:8,t:24,b:24},iw=W-16,X=v=>pad.l+(clamp(v,a,b)-a)/(b-a)*iw,step=(H-pad.t-pad.b)/Math.max(1,show.length);
+ show.forEach((r,i)=>{if(!r)return;const y=pad.t+i*step+step/2,hit=r.lo<=truth&&r.hi>=truth;
+  if(Number.isFinite(r.lo))svg.append(el('line',{x1:X(r.lo),x2:X(r.hi),y1:y,y2:y,stroke:hit?'#2f7d3e':SICK,'stroke-width':Math.max(1.2,Math.min(3,step*.7))}));
+  svg.append(el('circle',{cx:X(r.e),cy:y,r:Math.max(1,Math.min(2.5,step*.45)),fill:hit?'#2f7d3e':SICK}))});
+ const xt=X(truth);svg.append(el('line',{x1:xt,x2:xt,y1:pad.t-6,y2:H-pad.b+4,stroke:'currentColor','stroke-width':2}));
+ svg.append(el('text',{x:xt,y:pad.t-10,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'},'true '+fmt(truth)));
+ svg.append(el('text',{x:pad.l,y:H-6},fmt(a)));svg.append(el('text',{x:W-pad.r,y:H-6,'text-anchor':'end'},fmt(b)));
+ histo($('sdist'),[{v:ok.map(r=>r.e),c:'var(--grass)'}],[{x:truth,c:'var(--ink)',t:'true '+fmt(truth)},{x:me,c:'var(--acc)',t:'average '+fmt(me)}],fmt);$('sdist').style.color='var(--ink)';
+}
+
+/* R code */
+let lastR={};
+function rcode(){
+ const t=th(),V=x=>'\u0001'+x+'\u0002',tv=t.tv,names=t.names.slice(0,S.S).map(n=>'"'+n+'"').join(', ');
+ const L=[];const p=s=>L.push(s);
+ p(`# Field sampling simulator: ${t.label}`);
+ p(`# A 90 m x 100 m field. A footpath runs north-south near the west edge;`);
+ p(`# a stream runs along the east edge.`);
+ p(``);
+ p(`## 1. Build the population --------------------------------`);
+ p(`set.seed(${V(S.ps)})`);
+ p(`N <- ${V(S.N)}`);
+ p(``);
+ p(`# Where each individual lives (metres)`);
+ if(S.pat==='random'){p(`x <- runif(N, 0, 90)          # 0 = west edge, 90 = stream`);p(`y <- runif(N, 0, 100)`)}
+ else if(S.pat==='clumped'){p(`n_clumps <- ${V(S.nc)}`);p(`spread   <- ${V(S.sp)}            # metres`);
+  p(`cx <- runif(n_clumps, 0, 90)`);p(`cy <- runif(n_clumps, 0, 100)`);p(`k  <- sample(n_clumps, N, replace = TRUE)   # each individual's clump`);
+  p(`x  <- pmin(pmax(rnorm(N, cx[k], spread), 0), 90)`);p(`y  <- pmin(pmax(rnorm(N, cy[k], spread), 0), 100)`)}
+ else{p(`x <- 90 * sqrt(runif(N))      # density rises toward the stream`);p(`y <- runif(N, 0, 100)`)}
+ p(``);
+ p(`# Which species`);
+ p(`species_pool <- c(${names})`);
+ if(S.S>1){p(`abundance <- ${V(S.ev)}^(0:${S.S-1})      # relative abundance of each species`);
+  p(`species <- sample(species_pool, N, replace = TRUE, prob = abundance)`)}
+ else p(`species <- rep(species_pool, N)`);
+ p(``);
+ p(`# ${t.trait} (${t.unit}), changing by ${V(S.gr)} ${t.unit} from west edge to stream`);
+ p(`${tv} <- rnorm(N, mean = ${V(S.mu)} + ${V(S.gr)} * (x / 90 - 0.5), sd = ${V(S.sd)})`);
+ p(``);
+ p(`# Infection with ${t.dis}`);
+ if(S.dz==='all')p(`p_sick <- ${V(S.pv)}`);else p(`p_sick <- pmin(1, ${V(S.pv)} * 2 * x / 90)   # riskier near the stream`);
+ p(`sick <- runif(N) < p_sick`);
+ p(``);
+ p(`field <- data.frame(x, y, species, ${tv}, sick)`);
+ p(`head(field)`);
+ p(`plot(field$x, field$y, col = factor(field$species), pch = 19, cex = 0.5,`);
+ p(`     xlab = "metres east", ylab = "metres north", asp = 1)`);
+ p(``);
+ p(`## 2. Go sampling ------------------------------------------`);
+ if(S.m==='random'){p(`# Simple random sample: everyone has the same chance`);p(`draw_sample <- function() sample(N, ${V(S.n)})`)}
+ else if(S.m==='trail'){p(`# Convenience sample: individuals near the footpath are`);p(`# much more likely to be recorded`);
+  p(`trail_x    <- 18 + 4 * sin(field$y / 12)       # path position`);p(`dist_trail <- abs(field$x - trail_x)`);
+  p(`draw_sample <- function()`);p(`  sample(N, ${V(S.n)}, prob = exp(-dist_trail / ${V(S.bias)}))`)}
+ else{p(`# Quadrats: square plots placed at random; record everyone inside`);
+  p(`q <- ${V(S.qs)}; n_quad <- ${V(S.nq)}`);
+  p(`draw_sample <- function() {`);p(`  qx <- runif(n_quad, 0, 90 - q)`);p(`  qy <- runif(n_quad, 0, 100 - q)`);
+  p(`  inside <- outer(field$x, qx, ">=") & outer(field$x, qx + q, "<") &`);
+  p(`            outer(field$y, qy, ">=") & outer(field$y, qy + q, "<")`);
+  p(`  which(rowSums(inside) > 0)`);p(`}`)}
+ p(`set.seed(${V(S.ss)})`);
+ p(`samp <- field[draw_sample(), ]`);
+ p(`n <- nrow(samp)`);
+ p(`points(samp$x, samp$y, cex = 1.4, lwd = 2)`);
+ p(``);
+ p(`## 3. Estimate, and compare with the truth -----------------`);
+ p(`est <- mean(samp$${tv})`);
+ p(`se  <- sd(samp$${tv}) / sqrt(n)`);
+ p(`ci  <- est + c(-1, 1) * qt(0.975, df = n - 1) * se`);
+ p(`c(true = mean(field$${tv}), estimate = est, lower = ci[1], upper = ci[2])`);
+ p(``);
+ p(`p_hat <- mean(samp$sick)                       # share infected`);
+ p(`p_hat + c(-1, 1) * 1.96 * sqrt(p_hat * (1 - p_hat) / n)`);
+ p(`mean(field$sick)                               # true share`);
+ p(``);
+ p(`round(table(samp$species) / n, 3)              # sample composition`);
+ p(`round(table(field$species) / N, 3)             # true composition`);
+ if(S.m==='quad'){p(``);p(`n / (n_quad * q^2) * 100                       # density per 100 m^2`);p(`N / (90 * 100) * 100                           # true density`)}
+ p(``);
+ p(`brks <- pretty(field$${tv}, 30)`);
+ p(`hist(field$${tv}, breaks = brks, freq = FALSE, col = "grey85",`);
+ p(`     border = "white", main = "", xlab = "${t.trait} (${t.unit})")`);
+ p(`hist(samp$${tv}, breaks = brks, freq = FALSE, add = TRUE,`);
+ p(`     col = adjustcolor("firebrick", 0.5), border = "white")`);
+ p(`abline(v = mean(field$${tv}), lwd = 3)`);
+ p(`abline(v = est, lwd = 3, col = "firebrick")`);
+ p(``);
+ p(`## 4. Repeat the fieldwork ${S.reps} times --------------------`);
+ if(S.tg==='trait'){p(`truth <- mean(field$${tv})`);
+  p(`reps <- replicate(${V(S.reps)}, {`);p(`  s <- field[draw_sample(), ]`);p(`  m <- mean(s$${tv})`);
+  p(`  h <- qt(0.975, nrow(s) - 1) * sd(s$${tv}) / sqrt(nrow(s))`)}
+ else{p(`truth <- mean(field$sick)`);
+  p(`reps <- replicate(${V(S.reps)}, {`);p(`  s <- field[draw_sample(), ]`);p(`  m <- mean(s$sick)`);
+  p(`  h <- 1.96 * sqrt(m * (1 - m) / nrow(s))`)}
+ p(`  c(estimate = m, lower = m - h, upper = m + h)`);p(`})`);
+ p(`covered <- reps["lower", ] <= truth & reps["upper", ] >= truth`);
+ p(`mean(covered, na.rm = TRUE)       # share of intervals that caught the truth`);
+ p(`mean(reps["estimate", ]) - truth  # bias`);
+ p(``);
+ p(`k <- min(100, ncol(reps))`);
+ p(`plot(NA, xlim = range(reps[2:3, 1:k], na.rm = TRUE), ylim = c(1, k),`);
+ p(`     xlab = "95% confidence interval", ylab = "sample")`);
+ p(`segments(reps["lower", 1:k], 1:k, reps["upper", 1:k], 1:k,`);
+ p(`         col = ifelse(covered[1:k], "darkgreen", "red"))`);
+ p(`abline(v = truth, lwd = 2)`);
+ p(`hist(reps["estimate", ], main = "Sampling distribution", xlab = "estimate")`);
+ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const html=L.map(l=>{let h=esc(l);h=h.replace(/(^|\s)(#.*)$/,'$1<i>$2</i>');return h.replace(/\u0001([^\u0002]*)\u0002/g,'<b>$1</b>')}).join('\n');
+ const pre=$('rcode');pre.innerHTML=html;
+}
+
+/* lessons */
+const LESSONS=[
+ {t:'How big is big enough?',d:'Start with a random sample of 10 and push n up to 200. Watch the confidence interval shrink, and notice it shrinks by half only when n goes up four times.',s:{m:'random',n:10,tg:'trait',pat:'random'}},
+ {t:'The convenient footpath',d:'Sampling only near the path is easy. Here the trait changes toward the wet stream side, so the path sample misses the far side of the field. Check the bias and the coverage, then try n = 400: a bigger biased sample is just confidently wrong.',s:{m:'trail',n:50,bias:5,tg:'trait',pat:'random'},g:1.5},
+ {t:'Quadrats in a clumped world',d:'Individuals cluster, and quadrats catch whole clumps. Coverage drops below 95% because neighbours are alike: they are not independent. Compare with simple random sampling at the same n.',s:{m:'quad',nq:6,qs:8,pat:'clumped',nc:8,sp:4,tg:'trait'},g:2.5},
+ {t:'Hunting a rare disease',d:'Only 3% are infected. With n = 30 many samples find no sick individuals at all, and the simple interval then has zero width. How large must n be before coverage gets near 95%?',s:{m:'random',n:30,pv:0.03,dz:'all',tg:'prev',col:'disease'}}
+];
+$('lessons').innerHTML=LESSONS.map((l,i)=>`<div class="card"><h3>${l.t}</h3><p>${l.d}</p><button type="button" data-l="${i}">Set this up</button></div>`).join('');
+$('lessons').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const L_=LESSONS[+b.dataset.l],d_=TH[S.th].def;Object.assign(S,d_,L_.s);if(L_.g)S.gr=Math.round(L_.g*d_.sd*Math.sign(d_.gr||1));sync();sched();$('mapTitle').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})});
+
+/* controls */
+function sync(){
+ const t=th();
+ for(const e of document.querySelectorAll('[data-k]')){const k=e.dataset.k;if(e.id==='th'||e.id==='reps')e.value=String(S[k]);else e.value=S[k];const o=$('o_'+k);if(o)o.textContent=(FMT[k]||String)(S[k])}
+ for(const e of document.querySelectorAll('.seg input'))e.checked=String(S[e.name])===e.value;
+ for(const e of document.querySelectorAll('[data-show]')){const m=e.dataset.show.match(/^(\w+)(!=|=|>)(.+)$/),v=S[m[1]];e.hidden=!(m[2]==='='?String(v)===m[3]:m[2]==='!='?String(v)!==m[3]:v>+m[3])}
+ document.querySelectorAll('.tl,.tl4').forEach(e=>e.textContent=t.trait);
+ document.querySelectorAll('.tl2,.tl3').forEach(e=>e.textContent=t.trait.toLowerCase());
+ document.querySelectorAll('.dl').forEach(e=>e.textContent=t.dis);
+ $('mapTitle').textContent=`The field: ${P?P.N.toLocaleString():S.N} ${t.who}`;
+}
+let raf=0;
+function sched(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;run()})}
+function run(){build();sample();repeat();sync();drawMap();renderKey();renderEst();renderComp();drawHist();drawReps();rcode();try{window.claude?.hot?.snapshot?.(()=>S)}catch(e){}}
+for(const e of document.querySelectorAll('[data-k]'))e.addEventListener('input',()=>{const k=e.dataset.k;
+ if(e.type==='range'||e.dataset.num){const v=+e.value;if(!Number.isFinite(v))return;S[k]=k==='ps'?Math.max(1,Math.round(v)):v}else S[k]=e.value;
+ if(k==='th')Object.assign(S,TH[S.th].def);sched()});
+for(const e of document.querySelectorAll('.seg input'))e.addEventListener('change',()=>{S[e.name]=e.value;sched()});
+$('newPop').addEventListener('click',()=>{S.ps=1+Math.floor(Math.random()*99999);sched()});
+$('newSamp').addEventListener('click',()=>{S.ss++;sched()});
+$('reRep').addEventListener('click',()=>{S.rs++;sched()});
+$('copy').addEventListener('click',async()=>{const b=$('copy');try{await navigator.clipboard.writeText($('rcode').textContent);b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('rcode'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected, press Ctrl+C'}setTimeout(()=>b.textContent='Copy',1800)});
+const ro=new ResizeObserver(()=>{if(P){drawMap();drawHist();drawReps()}});
+ro.observe($('map'));ro.observe($('hist'));
+const start=d=>{if(d&&typeof d==='object'&&d.th&&TH[d.th])S={...DEF,...d};run()};
+const h=window.claude?.hot;
+if(h&&h.ready)h.ready(start);else start(h?.data??{});
+}
+</script>
+</body>
+</html>

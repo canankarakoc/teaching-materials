@@ -40,6 +40,13 @@ My contributions to the course: sample coverage and Hill numbers, and a gummy-ca
 - `Selection_classExercise.nb`: allele frequency change under haploid selection (Mathematica)
 - `SIR_simulation.R`: SIR epidemic model (`deSolve`)
 
+### Simulators · `simulators/`
+
+Interactive browser simulations, each a single HTML file to open in a browser, with matching R code shown beside the visuals. See `simulators/README.md`.
+
+- `field-sampling/`: build a simulated population on a field and sample it, to learn sample size, sampling bias, distributions and confidence intervals
+- `cf-lung/`: sample a chronically infected cystic fibrosis lung by sputum, lavage or dissection, to learn sampling bias, size-biased sampling and why clustered observations carry less information than their number suggests
+
 ## How to use
 
 Set the working directory to the folder a script is in, then run it top to bottom. Each script reads only files from its own folder.
@@ -56,4 +63,4 @@ Answer keys are not included. Instructors can ask me for them.
 
 ## License
 
-Code (`.R`, the code in `.Rmd` files, and `.nb` notebooks) is under the MIT License (`LICENSE`). Worksheets, handouts, images and data are under CC BY 4.0 (`LICENSE-CC-BY-4.0.md`).
+Code (`.R`, the code in `.Rmd` files, `.nb` notebooks and the simulator `.html` files) is under the MIT License (`LICENSE`). Worksheets, handouts, images and data are under CC BY 4.0 (`LICENSE-CC-BY-4.0.md`).
