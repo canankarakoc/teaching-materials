@@ -165,3 +165,29 @@ c(icc = rho, design_effect = deff,
   nominal_n = k * per_region,
   effective_n = k * per_region / deff)
 # Set mixing to 1 at the top, run again, and the ICC falls to about zero.
+
+## 6. Analyse the file you downloaded -------------------
+# Each "Download" button on the page saves a CSV with one row per colony:
+# colony, region, zone, aggregate, subpopulation, resistant, aggregate_cells.
+# Put the file in your working folder, or use read.csv(file.choose()).
+mine <- read.csv("cf_patient2026_sputum_culture_sample1.csv")
+str(mine)
+n <- nrow(mine)
+binom.test(sum(mine$resistant), n)$conf.int  # 95% CI for the share resistant
+t.test(mine$aggregate_cells)$conf.int        # 95% CI for mean aggregate size
+hist(log10(mine$aggregate_cells), main = "", xlab = "log10 cells per aggregate")
+table(mine$region, mine$zone)                # where the colonies came from
+length(unique(mine$aggregate))               # distinct aggregates picked
+length(unique(mine$subpopulation))           # subpopulations found
+
+# With a dissection file, colonies from one region are clustered.
+# Treat the region as the unit:
+# p_region <- tapply(mine$resistant, mine$region, mean)
+# t.test(p_region)$conf.int
+# or a mixed model, if lme4 is installed:
+# lme4::glmer(resistant ~ 1 + (1 | region), family = binomial, data = mine)
+
+# The repeats file: one sample per value of rep
+all_reps <- read.csv("cf_patient2026_sputum_culture_repeats100.csv")
+ests <- tapply(all_reps$resistant, all_reps$rep, mean)
+hist(ests, main = "Sampling distribution", xlab = "share resistant")

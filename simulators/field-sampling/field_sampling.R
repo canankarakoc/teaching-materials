@@ -75,3 +75,20 @@ segments(reps["lower", 1:k], 1:k, reps["upper", 1:k], 1:k,
          col = ifelse(covered[1:k], "darkgreen", "red"))
 abline(v = truth, lwd = 2)
 hist(reps["estimate", ], main = "Sampling distribution", xlab = "estimate")
+
+## 5. Analyse the file you downloaded -------------------
+# Put the CSV in your working folder, or use read.csv(file.choose())
+mine <- read.csv("field_meadow_pop2026_random_sample1.csv")
+str(mine)
+n <- nrow(mine)
+mean(mine$height_cm)
+t.test(mine$height_cm)$conf.int  # 95% CI for the mean
+binom.test(sum(mine$infected), n)$conf.int  # 95% CI for the share infected
+table(mine$species)
+hist(mine$height_cm, main = "", xlab = "Plant height (cm)")
+plot(mine$x_m, mine$height_cm, xlab = "metres east", ylab = "Plant height (cm)")
+
+# The repeats file: one sample per value of rep
+all_reps <- read.csv("field_meadow_pop2026_random_repeats100.csv")
+ests <- tapply(all_reps$height_cm, all_reps$rep, mean)
+hist(ests, main = "Sampling distribution", xlab = "mean plant height (cm)")

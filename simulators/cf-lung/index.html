@@ -44,6 +44,7 @@ legend{font-weight:500;padding:0;margin-bottom:4px}
 .seg input:focus-visible+span,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button{font:inherit;font-weight:700;min-height:44px;padding:6px 14px;border-radius:8px;border:1px solid var(--plum);background:var(--plum);color:#fff;cursor:pointer}
 button.ghost{background:transparent;color:inherit;border-color:var(--line)}
+.dload button{display:block;width:100%;margin-top:8px}.dload code{font-size:13px}button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
 .row>*{flex:1 1 120px}
 .note{font-size:14px;color:var(--mute);margin:6px 0 0}
@@ -143,7 +144,7 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 
 <section>
 <h2>Sample the same patient again</h2>
-<fieldset class="seg"><legend>What to estimate</legend>
+<fieldset class="seg" data-answer><legend>What to estimate</legend>
 <label><input type="radio" name="tg" value="res"><span>Share resistant</span></label>
 <label><input type="radio" name="tg" value="size"><span>Mean aggregate size</span></label>
 </fieldset>
@@ -151,6 +152,15 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 <option value="20">20</option><option value="100">100</option><option value="500">500</option>
 </select></label>
 <button id="reRep" type="button" class="ghost">Run the repeats again</button>
+</section>
+
+<section class="dload">
+<h2>Download the data</h2>
+<p class="note">A CSV file with one row per colony you picked, ready for R or a spreadsheet.</p>
+<button id="dlSamp" type="button">Download this sample</button>
+<button id="dlReps" type="button" class="ghost">Download all repeats</button>
+<button id="dlPop" type="button" class="ghost" hidden>Download every aggregate in the lung</button>
+<p class="note" id="dlCols"></p>
 </section>
 </aside>
 
@@ -166,7 +176,8 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 <div class="mapbox"><canvas id="map" aria-label="Schematic map of a cystic fibrosis lung with every bacterial aggregate and the sample"></canvas></div>
 <div class="key" id="key"></div>
 
-<div class="grid">
+<div class="card" id="noAns" hidden style="margin-top:16px"><h3>Results are hidden for this exercise</h3><p>Download your sample and work out the estimates and their 95% confidence intervals yourself. The R code beside the lung shows how to read the file.</p></div>
+<div class="grid" data-answer>
 <div class="card"><h3>Your sample vs the truth</h3><div id="est"></div>
 <p class="note">Black line: the true value in the whole lung. Red dot and bar: your estimate and its 95% confidence interval.</p></div>
 <div class="card"><h3>Aggregate sizes</h3><svg id="hist" height="210"></svg>
@@ -175,7 +186,7 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 <p class="note">Top bar: the region's true share of the lung's bacteria. Lower bar: its share of your sample. The percentage after each name is that region's true share of resistant bacteria.</p></div>
 </div>
 
-<div class="card" style="margin-top:16px">
+<div class="card" style="margin-top:16px" data-answer>
 <h3 id="repTitle">Sampling the same patient again</h3>
 <div class="stats" id="repStats"></div>
 <div class="grid" style="margin-top:0">
@@ -225,6 +236,22 @@ const DEF={NA:1200,sz:40,ss:1.1,K:20,mx:.1,mu:.6,pm:.6,ab:.5,ps:2026,
  m:'sputum',n:50,bal:0,nr:6,pr:200,rd:'culture',ss_:1,col:'sub',tg:'res',reps:100,rs:1};
 let S={...DEF};
 let P=null,SM=null,REP=null;
+
+/* Teacher settings. Change the defaults here, or add them to the page's address:
+   By default the true values and on-screen statistics are hidden, so students
+                     analyse the file they download themselves.
+   ?answers=show     shows them (the Things to try exercises need this)
+   ?population=show  adds a button that downloads every aggregate in the lung, which
+                     gives away the true values
+   Both together: index.html?answers=show&population=show */
+const QS=new URLSearchParams(location.search);
+const TEACH={answers:QS.get('answers')==='show',population:QS.get('population')==='show'};
+const csvCell=v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function saveCSV(name,head,rows){
+ const txt=[head,...rows].map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download=name;
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
 
 /* random numbers */
 const rng=seed=>{let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
@@ -327,6 +354,21 @@ function repeat(){
   out.push(S.tg==='res'?{e:st.res,lo:st.rlo,hi:st.rhi}:{e:st.size,lo:st.slo,hi:st.shi})}
  REP=out;
 }
+/* downloads: the repeats file holds the same samples the repeats used */
+function repSamples(){const r=rng(S.rs*7919+S.ss_*31+5),out=[];for(let k=0;k<S.reps;k++)out.push(draw(r));return out}
+const fileStem=()=>`cf_patient${S.ps}`;
+const zoneOf=i=>P.Cd[i]?'conductive':'respiratory';
+const COLHEAD=['colony','region','zone','aggregate','subpopulation','resistant','aggregate_cells'];
+function colRows(idx,pre){return idx.map((i,j)=>[...pre,j+1,REG[P.Rg[i]],zoneOf(i),i+1,P.Sp[i]+1,P.Rs[i],P.C[i]])}
+function dlSample(){saveCSV(`${fileStem()}_${S.m}_${S.rd}_sample${S.ss_}.csv`,COLHEAD,colRows(SM.idx,[]))}
+function dlRepeats(){const rows=[];repSamples().forEach((d,k)=>{for(const row of colRows(d,[k+1]))rows.push(row)});
+ saveCSV(`${fileStem()}_${S.m}_${S.rd}_repeats${S.reps}.csv`,['rep',...COLHEAD],rows)}
+function dlPopulation(){const rows=[];for(let i=0;i<P.N;i++)rows.push([i+1,REG[P.Rg[i]],zoneOf(i),P.Sp[i]+1,P.Rs[i],P.C[i],P.An[i]]);
+ saveCSV(`${fileStem()}_all_aggregates.csv`,['aggregate','region','zone','subpopulation','resistant','cells','hypoxia_adapted'],rows)}
+function renderDl(){
+ $('dlCols').innerHTML=`Columns: <code>colony</code>, <code>region</code> (airway region it came from), <code>zone</code> (conductive or respiratory airways), <code>aggregate</code> (which aggregate; the same one can be picked twice), <code>subpopulation</code> (1 to ${P.K}), <code>resistant</code> (1 = resistant), <code>aggregate_cells</code> (cells in that aggregate). The repeats file adds <code>rep</code>, the number of the repeat.`;
+ $('dlSamp').disabled=!SM.st.n}
+
 /* How much the clustering of colonies inside regions costs you.
    The intraclass correlation comes from a one-way ANOVA over the regions,
    so that the noise of finite regions is not mistaken for real structure:
@@ -672,6 +714,31 @@ function rcode(){
   p(`  nominal_n   = k * per_region,`);
   p(`  effective_n = k * per_region / deff)`);
  }
+ const fs=`${fileStem()}_${S.m}_${S.rd}_sample${S.ss_}.csv`,fr=`${fileStem()}_${S.m}_${S.rd}_repeats${S.reps}.csv`;
+ p(``);
+ p(`## ${S.m==='dissect'?6:5}. Analyse the file you downloaded -------------------`);
+ p(`# Put the CSV in your working folder, or use read.csv(file.choose())`);
+ p(`mine <- read.csv("${fs}")`);
+ p(`str(mine)`);
+ p(`n <- nrow(mine)`);
+ p(`binom.test(sum(mine$resistant), n)$conf.int  # 95% CI for the share resistant`);
+ p(`t.test(mine$aggregate_cells)$conf.int        # 95% CI for mean aggregate size`);
+ p(`hist(log10(mine$aggregate_cells), main = "", xlab = "log10 cells per aggregate")`);
+ p(`table(mine$region, mine$zone)                # where the colonies came from`);
+ p(`length(unique(mine$aggregate))               # distinct aggregates picked`);
+ p(`length(unique(mine$subpopulation))           # subpopulations found`);
+ if(S.m==='dissect'){p(``);
+  p(`# Colonies from one region are clustered. Treat the region as the unit:`);
+  p(`p_region <- tapply(mine$resistant, mine$region, mean)`);
+  p(`p_region`);
+  p(`t.test(p_region)$conf.int`);
+  p(`# or a mixed model, if lme4 is installed:`);
+  p(`# lme4::glmer(resistant ~ 1 + (1 | region), family = binomial, data = mine)`)}
+ p(``);
+ p(`# The repeats file: one sample per value of rep`);
+ p(`all_reps <- read.csv("${fr}")`);
+ p(`ests <- tapply(all_reps$resistant, all_reps$rep, mean)`);
+ p(`hist(ests, main = "Sampling distribution", xlab = "share resistant")`);
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  $('rcode').innerHTML=L.map(l=>{let h=esc(l);h=h.replace(/(^|\s)(#.*)$/,'$1<i>$2</i>');
   return h.replace(/\u0001([^\u0002]*)\u0002/g,'<b>$1</b>')}).join('\n');
@@ -702,11 +769,13 @@ function sync(){
  for(const e of document.querySelectorAll('.seg input'))e.checked=String(S[e.name])===e.value;
  for(const e of document.querySelectorAll('[data-show]')){const m=e.dataset.show.match(/^(\w+)(!=|=|>)(.+)$/),v=S[m[1]];
   e.hidden=!(m[2]==='='?String(v)===m[3]:m[2]==='!='?String(v)!==m[3]:v>+m[3])}
+ for(const e of document.querySelectorAll('[data-answer]'))e.hidden=!TEACH.answers;
+ $('noAns').hidden=TEACH.answers;$('dlPop').hidden=!TEACH.population;
  $('mapTitle').textContent=`The lung: ${(P?P.N:S.NA).toLocaleString()} aggregates in six airway regions`;
 }
 let raf=0;
 function sched(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;run()})}
-function run(){build();sample();repeat();sync();drawMap();renderKey();renderEst();renderComp();drawHist();drawReps();rcode();
+function run(){build();sample();repeat();sync();drawMap();renderKey();renderEst();renderComp();drawHist();drawReps();rcode();renderDl();
  try{window.claude?.hot?.snapshot?.(()=>S)}catch(e){}}
 for(const e of document.querySelectorAll('[data-k]'))e.addEventListener('input',()=>{const k=e.dataset.k;
  if(e.type==='range'||e.dataset.num){const v=+e.value;if(!Number.isFinite(v))return;
@@ -716,6 +785,9 @@ for(const e of document.querySelectorAll('.seg input'))e.addEventListener('chang
 $('newPop').addEventListener('click',()=>{S.ps=1+Math.floor(Math.random()*99999);sched()});
 $('newSamp').addEventListener('click',()=>{S.ss_++;sched()});
 $('reRep').addEventListener('click',()=>{S.rs++;sched()});
+$('dlSamp').addEventListener('click',dlSample);
+$('dlReps').addEventListener('click',dlRepeats);
+$('dlPop').addEventListener('click',dlPopulation);
 $('copy').addEventListener('click',async()=>{const b=$('copy');
  try{await navigator.clipboard.writeText($('rcode').textContent);b.textContent='Copied'}
  catch(e){const r=document.createRange();r.selectNodeContents($('rcode'));const s=getSelection();

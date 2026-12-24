@@ -44,6 +44,7 @@ legend{font-weight:500;padding:0;margin-bottom:4px}
 .seg input:focus-visible+span,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button{font:inherit;font-weight:700;min-height:44px;padding:6px 14px;border-radius:8px;border:1px solid var(--forest);background:var(--forest);color:#fff;cursor:pointer}
 button.ghost{background:transparent;color:inherit;border-color:var(--line)}
+.dload button{display:block;width:100%;margin-top:8px}.dload code{font-size:13px}button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
 .row>*{flex:1 1 120px}
 .note{font-size:14px;color:var(--mute);margin:6px 0 0}
@@ -142,7 +143,7 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 
 <section>
 <h2>Repeat the fieldwork</h2>
-<fieldset class="seg"><legend>What to estimate</legend>
+<fieldset class="seg" data-answer><legend>What to estimate</legend>
 <label><input type="radio" name="tg" value="trait"><span>Mean <span class="tl3">trait</span></span></label>
 <label><input type="radio" name="tg" value="prev"><span>Share infected</span></label>
 </fieldset>
@@ -150,6 +151,15 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 <option value="20">20</option><option value="100">100</option><option value="500">500</option>
 </select></label>
 <button id="reRep" type="button" class="ghost">Run the repeats again</button>
+</section>
+
+<section class="dload">
+<h2>Download the data</h2>
+<p class="note">A CSV file with one row per individual you recorded, ready for R or a spreadsheet.</p>
+<button id="dlSamp" type="button">Download this sample</button>
+<button id="dlReps" type="button" class="ghost">Download all repeats</button>
+<button id="dlPop" type="button" class="ghost" hidden>Download the whole population</button>
+<p class="note" id="dlCols"></p>
 </section>
 </aside>
 
@@ -165,7 +175,8 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 <div class="mapbox"><canvas id="map" aria-label="Map of the field with every individual and the sample"></canvas></div>
 <div class="key" id="key"></div>
 
-<div class="grid">
+<div class="card" id="noAns" hidden style="margin-top:16px"><h3>Results are hidden for this exercise</h3><p>Download your sample and work out the estimates and their 95% confidence intervals yourself. The R code beside the map shows how to read the file.</p></div>
+<div class="grid" data-answer>
 <div class="card"><h3>Your sample vs the truth</h3><div id="est"></div>
 <p class="note">Black line: true population value. Red dot and bar: your estimate and its 95% confidence interval.</p></div>
 <div class="card"><h3 id="histTitle">Distribution</h3><svg id="hist" height="210"></svg>
@@ -174,7 +185,7 @@ svg text{font:13px "Alegreya Sans",sans-serif;fill:var(--mute)}
 <p class="note">Top bar: true share. Lower bar: share in your sample.</p></div>
 </div>
 
-<div class="card" style="margin-top:16px">
+<div class="card" style="margin-top:16px" data-answer>
 <h3 id="repTitle">Repeated sampling</h3>
 <div class="stats" id="repStats"></div>
 <div class="grid" style="margin-top:0">
@@ -213,6 +224,22 @@ const DEF={th:'meadow',N:1500,pat:'random',nc:12,sp:5,S:4,ev:0.7,mu:40,sd:8,gr:1
 let S={...DEF};
 let P=null,SM=null,REP=null;
 
+/* Teacher settings. Change the defaults here, or add them to the page's address:
+   By default the true values and on-screen statistics are hidden, so students
+                     analyse the file they download themselves.
+   ?answers=show     shows them (the Things to try exercises need this)
+   ?population=show  adds a button that downloads the whole population, which gives
+                     away the true values
+   Both together: index.html?answers=show&population=show */
+const QS=new URLSearchParams(location.search);
+const TEACH={answers:QS.get('answers')==='show',population:QS.get('population')==='show'};
+const csvCell=v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function saveCSV(name,head,rows){
+ const txt=[head,...rows].map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download=name;
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+
 /* random numbers */
 const rng=seed=>{let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
 const rnorm=r=>{let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r())};
@@ -245,8 +272,8 @@ function draw(r){
   for(let i=0;i<N;i++){const w=Math.exp(-Math.abs(P.X[i]-trailX(P.Y[i]))/S.bias);let u=0;while(!u)u=r();key[i]=Math.log(u)/Math.max(w,1e-300);a.push(i)}
   a.sort((p,q)=>key[q]-key[p]);return{idx:a.slice(0,n),quads:[]}}
  const q=S.qs,quads=[];for(let k=0;k<S.nq;k++)quads.push([r()*(90-q),r()*(100-q)]);
- const idx=[];for(let i=0;i<N;i++){const x=P.X[i],y=P.Y[i];for(const [qx,qy] of quads){if(x>=qx&&x<qx+q&&y>=qy&&y<qy+q){idx.push(i);break}}}
- return{idx,quads};
+ const idx=[],qid=[];for(let i=0;i<N;i++){const x=P.X[i],y=P.Y[i];for(let k=0;k<quads.length;k++){const [qx,qy]=quads[k];if(x>=qx&&x<qx+q&&y>=qy&&y<qy+q){idx.push(i);qid.push(k+1);break}}}
+ return{idx,quads,qid};
 }
 function stats(idx){
  const n=idx.length,o={n};if(!n)return o;
@@ -263,6 +290,21 @@ function repeat(){
   out.push(S.tg==='trait'?{e:st.mean,lo:st.lo,hi:st.hi}:{e:st.prev,lo:st.plo,hi:st.phi})}
  REP=out;
 }
+
+/* the same samples the repeats used, for download */
+function repSamples(){const r=rng(S.rs*7919+S.ss*31+5),out=[];for(let k=0;k<S.reps;k++)out.push(draw(r));return out}
+const csvTrait=()=>th().tv+'_'+th().unit;
+const fileStem=()=>`field_${S.th}_pop${S.ps}`;
+function csvHead(pre,quad){return[...pre,'individual','species','x_m','y_m',csvTrait(),'infected',...(quad?['quadrat']:[])]}
+function csvRows(idx,qid,pre){const nm=th().names,quad=!!qid;
+ return idx.map((i,j)=>[...pre,i+1,nm[P.Sp[i]],P.X[i].toFixed(2),P.Y[i].toFixed(2),P.T[i].toFixed(2),P.D[i],...(quad?[qid[j]]:[])])}
+function dlSample(){const q=S.m==='quad';saveCSV(`${fileStem()}_${S.m}_sample${S.ss}.csv`,csvHead([],q),csvRows(SM.idx,q?SM.qid:null,[]))}
+function dlRepeats(){const q=S.m==='quad',rows=[];repSamples().forEach((d,k)=>{for(const row of csvRows(d.idx,q?d.qid:null,[k+1]))rows.push(row)});
+ saveCSV(`${fileStem()}_${S.m}_repeats${S.reps}.csv`,csvHead(['rep'],q),rows)}
+function dlPopulation(){const all=Array.from({length:P.N},(_,i)=>i);saveCSV(`${fileStem()}_population.csv`,csvHead([],false),csvRows(all,null,[]))}
+function renderDl(){const t=th();
+ $('dlCols').innerHTML=`Columns: <code>individual</code> (its number in the population), <code>species</code>, <code>x_m</code> (metres east of the west edge; the stream is at 90), <code>y_m</code> (metres north), <code>${csvTrait()}</code> (${t.trait.toLowerCase()} in ${t.unit}), <code>infected</code> (1 = has ${t.dis})${S.m==='quad'?', <code>quadrat</code> (which quadrat it was in)':''}. The repeats file adds <code>rep</code>, the number of the repeat.`;
+ $('dlSamp').disabled=!SM.st.n}
 
 /* formatting */
 const th=()=>TH[S.th];
@@ -484,6 +526,29 @@ function rcode(){
  p(`         col = ifelse(covered[1:k], "darkgreen", "red"))`);
  p(`abline(v = truth, lwd = 2)`);
  p(`hist(reps["estimate", ], main = "Sampling distribution", xlab = "estimate")`);
+ const tc=csvTrait(),fs=`${fileStem()}_${S.m}_sample${S.ss}.csv`,fr=`${fileStem()}_${S.m}_repeats${S.reps}.csv`;
+ p(``);
+ p(`## 5. Analyse the file you downloaded -------------------`);
+ p(`# Put the CSV in your working folder, or use read.csv(file.choose())`);
+ p(`mine <- read.csv("${fs}")`);
+ p(`str(mine)`);
+ p(`n <- nrow(mine)`);
+ p(`mean(mine$${tc})`);
+ p(`t.test(mine$${tc})$conf.int  # 95% CI for the mean`);
+ p(`binom.test(sum(mine$infected), n)$conf.int  # 95% CI for the share infected`);
+ p(`table(mine$species)`);
+ p(`hist(mine$${tc}, main = "", xlab = "${t.trait} (${t.unit})")`);
+ p(`plot(mine$x_m, mine$${tc}, xlab = "metres east", ylab = "${t.trait} (${t.unit})")`);
+ if(S.m==='quad'){p(``);
+  p(`# Individuals in one quadrat are neighbours, not independent draws.`);
+  p(`# Treat the quadrat as the unit: one mean per quadrat.`);
+  p(`q_means <- tapply(mine$${tc}, mine$quadrat, mean)`);
+  p(`t.test(q_means)$conf.int`)}
+ p(``);
+ p(`# The repeats file: one sample per value of rep`);
+ p(`all_reps <- read.csv("${fr}")`);
+ p(`ests <- tapply(all_reps$${tc}, all_reps$rep, mean)`);
+ p(`hist(ests, main = "Sampling distribution", xlab = "mean ${t.trait.toLowerCase()} (${t.unit})")`);
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  const html=L.map(l=>{let h=esc(l);h=h.replace(/(^|\s)(#.*)$/,'$1<i>$2</i>');return h.replace(/\u0001([^\u0002]*)\u0002/g,'<b>$1</b>')}).join('\n');
  const pre=$('rcode');pre.innerHTML=html;
@@ -508,11 +573,13 @@ function sync(){
  document.querySelectorAll('.tl,.tl4').forEach(e=>e.textContent=t.trait);
  document.querySelectorAll('.tl2,.tl3').forEach(e=>e.textContent=t.trait.toLowerCase());
  document.querySelectorAll('.dl').forEach(e=>e.textContent=t.dis);
+ for(const e of document.querySelectorAll('[data-answer]'))e.hidden=!TEACH.answers;
+ $('noAns').hidden=TEACH.answers;$('dlPop').hidden=!TEACH.population;
  $('mapTitle').textContent=`The field: ${P?P.N.toLocaleString():S.N} ${t.who}`;
 }
 let raf=0;
 function sched(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;run()})}
-function run(){build();sample();repeat();sync();drawMap();renderKey();renderEst();renderComp();drawHist();drawReps();rcode();try{window.claude?.hot?.snapshot?.(()=>S)}catch(e){}}
+function run(){build();sample();repeat();sync();drawMap();renderKey();renderEst();renderComp();drawHist();drawReps();rcode();renderDl();try{window.claude?.hot?.snapshot?.(()=>S)}catch(e){}}
 for(const e of document.querySelectorAll('[data-k]'))e.addEventListener('input',()=>{const k=e.dataset.k;
  if(e.type==='range'||e.dataset.num){const v=+e.value;if(!Number.isFinite(v))return;S[k]=k==='ps'?Math.max(1,Math.round(v)):v}else S[k]=e.value;
  if(k==='th')Object.assign(S,TH[S.th].def);sched()});
@@ -520,6 +587,9 @@ for(const e of document.querySelectorAll('.seg input'))e.addEventListener('chang
 $('newPop').addEventListener('click',()=>{S.ps=1+Math.floor(Math.random()*99999);sched()});
 $('newSamp').addEventListener('click',()=>{S.ss++;sched()});
 $('reRep').addEventListener('click',()=>{S.rs++;sched()});
+$('dlSamp').addEventListener('click',dlSample);
+$('dlReps').addEventListener('click',dlRepeats);
+$('dlPop').addEventListener('click',dlPopulation);
 $('copy').addEventListener('click',async()=>{const b=$('copy');try{await navigator.clipboard.writeText($('rcode').textContent);b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('rcode'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected, press Ctrl+C'}setTimeout(()=>b.textContent='Copy',1800)});
 const ro=new ResizeObserver(()=>{if(P){drawMap();drawHist();drawReps()}});
 ro.observe($('map'));ro.observe($('hist'));
