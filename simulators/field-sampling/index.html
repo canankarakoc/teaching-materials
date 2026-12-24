@@ -225,13 +225,14 @@ let S={...DEF};
 let P=null,SM=null,REP=null;
 
 /* Teacher settings. Change the defaults here, or add them to the page's address:
-   ?answers=hide     hides the true values and the on-screen statistics, so students
-                     analyse the file they download themselves
+   By default the true values and on-screen statistics are hidden, so students
+                     analyse the file they download themselves.
+   ?answers=show     shows them (the Things to try exercises need this)
    ?population=show  adds a button that downloads the whole population, which gives
                      away the true values
-   Both together: index.html?answers=hide&population=show */
+   Both together: index.html?answers=show&population=show */
 const QS=new URLSearchParams(location.search);
-const TEACH={answers:QS.get('answers')!=='hide',population:QS.get('population')==='show'};
+const TEACH={answers:QS.get('answers')==='show',population:QS.get('population')==='show'};
 const csvCell=v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
 function saveCSV(name,head,rows){
  const txt=[head,...rows].map(r=>r.map(csvCell).join(',')).join('\n')+'\n';

@@ -16,11 +16,11 @@ The R code on each page ends with a section that reads the downloaded file.
 
 ### Teacher settings
 
-Add these to the end of the page's address to change what students see:
+By default the pages hide the true values and every on-screen estimate, interval and repeat summary, so students have to work them out from the file. Add these to the end of the page's address to change that:
 
-- `?answers=hide` hides the true values and every on-screen estimate and interval, so students have to work them out from the file
+- `?answers=show` shows the results on screen. The "Things to try" exercises need this, because they ask students to read coverage and bias off the page
 - `?population=show` adds the button that downloads the whole population
-- Both: `index.html?answers=hide&population=show`
+- Both: `index.html?answers=show&population=show`
 
 The defaults sit at the top of each page's script (`TEACH`) if you would rather change them there.
 
